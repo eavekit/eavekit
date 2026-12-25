@@ -45,7 +45,7 @@ app.include_router(kit.router(), prefix="/api")
 |---|---|
 | 先跑起来瞧瞧 | [怎么开始](docs/start.md) |
 | 盖一间，写个插件 | [怎么写一个插件](docs/write-a-plugin.md)、[常用写法](docs/cookbook.md)、[怎么测](docs/test-a-plugin.md)、[怎么发版](docs/release.md) |
-| 请插件回家，接到自己的站点 | [站点怎么接](docs/connect-a-site.md)、[怎么升级](docs/upgrade.md) |
+| 请插件回家，接到自己的站点 | [站点怎么接](docs/connect-a-site.md)、[站点的配置文件](docs/site-file.md)、[怎么升级](docs/upgrade.md) |
 | 查一个名字，或者启动时报错了 | [速查](docs/api.md)、[报错对照](docs/troubleshooting.md) |
 | 写说明，画图标 | [插件的说明怎么写](docs/plugin-readme.md)、[图标怎么画](docs/icons.md) |
 | 改屋檐自己 | [怎么改框架](docs/contribute.md) |
