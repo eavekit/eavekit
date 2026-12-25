@@ -48,6 +48,18 @@ git push origin v0.2.0
 3. `.github/workflows/check.yml` 里 `plugin.yml@v0.1.5` 的版本跟着换。
 4. 用到了新版才有的东西，再改 `pyproject.toml` 里的下限，例如 `eavekit>=0.1.5,<0.2`。没用到就不改，让还在旧版的站点也装得上。
 
+## 发框架以前
+
+每个插件平时只和自己 `vendor/` 里的框架一起测，站点上装的常常更新。所以框架打标签以前，在框架仓库里跑这三条：
+
+```bash
+python tools/together.py --pg postgresql+psycopg://postgres@127.0.0.1:5432   # 全部插件的测试，都用这里的框架跑一遍
+python tools/official.py                                                     # 官方名单换成最新发出来的版本
+python tools/official.py --try                                               # 名单里的下载下来，装在一起试
+```
+
+第一条最后会说官方名单落后了哪几个。插件发了新版、框架没发的时候，名单可以先不动，跟着下一版框架走。
+
 ## 公用的检查
 
 插件仓库的 `.github/workflows/check.yml` 只引用[框架仓库里的那一份](../.github/workflows/plugin.yml)，后面写死版本，不要另写。它依次做：
