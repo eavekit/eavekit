@@ -32,7 +32,7 @@ def readme(plugin) -> Path:
 
 def sections(text: str) -> dict[str, str]:
     parts = re.split(r"^## +(.+?) *$", text, flags=re.M)
-    return dict(zip(parts[1::2], parts[2::2]))
+    return dict(zip(parts[1::2], parts[2::2], strict=True))
 
 
 def rows(text: str) -> set[str]:

@@ -111,7 +111,10 @@ def test_no_commit():
 
 def test_command_line(tmp_path):
     file = tmp_path / "api.json"
-    run = lambda *more: subprocess.run([sys.executable, "-W", "ignore", "-m", "eavekit.check", "notes:kit", "--api", str(file), *more], cwd=ROOT / "examples", capture_output=True, text=True)  # noqa: E731
+
+    def run(*more):
+        return subprocess.run([sys.executable, "-W", "ignore", "-m", "eavekit.check", "notes:kit", "--api", str(file), *more], cwd=ROOT / "examples", capture_output=True, text=True)
+
     assert run("--save").returncode == 0 and json.loads(file.read_text())["notes"] == ["GET /notes/count", "POST /notes"]
     file.write_text(json.dumps({"notes": ["GET /notes/old"]}))
     done = run()
