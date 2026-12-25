@@ -82,7 +82,11 @@ class _Tracked:
             return got
 
         def guard(*args: Any) -> Any:
-            dep = _checked(got(*args)) if name == "machine" else got(*args)
+            try:
+                dep = _checked(got(*args)) if name == "machine" else got(*args)
+            except Exception as e:
+                e.eavekit_site = True  # type: ignore[attr-defined]  # 站点自己的函数坏了，不能怪正在合接口的插件
+                raise
             self.guards.add(dep.dependency)
             return dep
 
@@ -174,14 +178,17 @@ class Broken:
     because: str = ""
 
 
+GUARDS = frozenset({"login", "safety"})  # 守门的能力：提供它们的坏了，后台不能照常开门，也不许强制加载
+
+
 def _vital(plugins: list[Plugin], replace: Mapping[str, str], skippable: Collection[str]) -> set[str]:
     """不能跳过的，和它们必须依赖的。"""
     by, giver = {p.name: p for p in plugins}, {what: p.name for p in plugins for what in p.provides}
     projects = {p.project: p.name for p in plugins if p.project}
     for name in skippable:
-        if name in by and (kept := {"login", "safety"} & set(by[name].provides)):
+        if name in by and (kept := GUARDS & set(by[name].provides)):
             raise KitError(f"插件 {name} 提供 {'、'.join(sorted(kept))}，不能改成允许跳过")
-    out, todo = set[str](), [p.name for p in plugins if p.essential and p.name not in skippable]
+    out, todo = set[str](), [p.name for p in plugins if p.name not in skippable and (p.essential or GUARDS & set(p.provides))]
     while todo:
         if (name := todo.pop()) in out or name not in by:
             continue
@@ -217,11 +224,15 @@ class Kit:
             try:
                 return self._assemble(host, [p for p in every if p.name not in self.broken])
             except KitError as e:
-                if not tolerate or not e.plugin or e.plugin in vital:
+                p = next((p for p in every if p.name == e.plugin), None)
+                if not tolerate or p is None or p.name in vital or p.name in self.broken:
                     raise
-                p = next(p for p in every if p.name == e.plugin)
+                if p.name in self._begun:  # setup 做到一半的，把开了的关掉
+                    self._quietly_stop(p)
                 self.broken[p.name] = Broken(p, str(e), self._because(e.lacks))
                 log.error("插件 %s 没有启动，跳过：%s", p.name, e, exc_info=e.__cause__)
+                if len(self.broken) == len(every):
+                    raise KitError(f"没有一个插件能启动，多半是站点自己的问题。最后一个是：{e}") from e
 
     def _because(self, lacks: str) -> str:
         """缺的这样东西，是不是哪个没启动的插件给的。"""
@@ -233,21 +244,23 @@ class Kit:
         try:
             yield
         except KitError as e:
-            e.plugin = e.plugin or p.name
+            e.plugin = "" if e.clash or hasattr(e, "eavekit_site") else p.name
             raise
         except Exception as e:
-            if not self.tolerate:
+            if not self.tolerate or hasattr(e, "eavekit_site"):
                 raise
             raise KitError(f"插件 {p.name} {what}时出错：{type(e).__name__}", p.name) from e
 
     def _is_forced(self, p: Plugin) -> bool:
+        if p.name in self._force and (kept := GUARDS & set(p.provides)):
+            raise KitError(f"插件 {p.name} 提供 {'、'.join(sorted(kept))}，不能强制加载")
         return self._force.get(p.name) == f"{p.version}@{protocol.VERSION}"
 
     def _assemble(self, host: Host, plugins: list[Plugin]) -> None:
         self.host: Any = _Tracked(host)
         self.host.service = self.service
         self.public_routes: list[tuple[str, str, str]] = []  # 接口合并后才有：(方法, 地址, 为什么公开)
-        self.forced = set()
+        self.forced, self._begun = set(), set[str]()
         self.plugins = _ordered(plugins, self.replace, [p.name for p in plugins if self._is_forced(p)], self.forced)
         self._services: dict[str, Any] = dict(self._given)
         self._owners: dict[str, Plugin] = {}
@@ -271,7 +284,7 @@ class Kit:
                 for kind, key in names:
                     other = seen.setdefault(f"{kind} {key}", p.name)
                     if other != p.name:
-                        raise KitError(f"插件 {other} 和 {p.name} 都声明了{kind} {key}")
+                        raise KitError(f"插件 {other} 和 {p.name} 都声明了{kind} {key}", clash=True)
                 if len({x.name for x in p.tasks}) != len(p.tasks):
                     raise KitError(f"插件 {p.name} 有两个定时任务重名")
                 if bad := [x.at for x in p.tasks if x.at and not _CLOCK.fullmatch(x.at)]:
@@ -289,6 +302,7 @@ class Kit:
             log.warning("插件 %s 没写协议版本，按旧写法对待", "、".join(old))
         self.host.declared = {x.key: x for x in self.settings}
         for p in self.plugins:
+            self._begun.add(p.name)
             with self._blame(p, "接上"):
                 before = set(self._services)
                 self._setting_up = p
@@ -300,7 +314,6 @@ class Kit:
                 for where, fn in (*p.slots.items(), *p.on.items(), *p.after.items(), *((x.name, x.run) for x in p.tasks), *((x.key, x.look) for x in p.kinds),
                                   *((x.name, f) for x in p.commands for f in (x.run, x.options) if f)):
                     _method(p, fn, where)  # 名字写错了，启动时就说
-        self._router = self._routes() if self.tolerate else None  # 接口也先合一遍，坏在这里的也能跳过
         if self.forced:
             log.warning("强制加载着 %s，版本并没有对上", "、".join(sorted(self.forced)))
 
@@ -322,9 +335,14 @@ class Kit:
         return sorted((replace(x, run=_method(p, x.run, x.name)) for p in plugins for x in p.tasks), key=lambda x: x.last)
 
     @property
+    def _every(self) -> list[Plugin]:
+        """接上的，和没接上的。没接上的，表和数据都还在。"""
+        return [*self.plugins, *(b.plugin for b in self.broken.values() if b.plugin not in self.plugins)]
+
+    @property
     def tables(self) -> list[str]:
         """框架和插件管着的表。站点自己另用 Alembic 之类的工具时，比对结构要跳过这些。"""
-        return [t for m in (tables.meta, *self._extra) for t in m.tables] + [t for p in self.plugins if p.metadata is not None for t in p.metadata.tables]
+        return [t for m in (tables.meta, *self._extra) for t in m.tables] + [t for p in self._every if p.metadata is not None for t in p.metadata.tables]
 
     @property
     def _extra(self) -> list[MetaData]:
@@ -342,9 +360,7 @@ class Kit:
 
     def router(self) -> APIRouter:
         """所有插件的接口。每个都要认人，或者用 public() 标明公开。没启动的插件，接口回 503。"""
-        return self._router or self._routes()
-
-    def _routes(self) -> APIRouter:
+        # 站点的 user() 可能要问登录插件，所以等 Kit 建好、站点来要的时候才合
         def gate(name: str) -> Any:
             def closed() -> None:
                 if name in self.broken:
@@ -355,13 +371,24 @@ class Kit:
         out = APIRouter()
         self.public_routes = []
         for p in self.plugins:
-            with self._blame(p, "合接口"):
-                for r in p.routers():
-                    for route in r.routes:
-                        self._check_route(p, route)
-                    out.include_router(r, dependencies=[gate(p.name)] if self.tolerate else [])
+            before = dict(self._paths), list(self.public_routes)
+            try:
+                with self._blame(p, "合接口"):
+                    mine = list(p.routers())
+                    for r in mine:
+                        for route in r.routes:
+                            self._check_route(p, route)
+            except KitError as e:
+                if not self.tolerate or not e.plugin:
+                    raise
+                self._paths, self.public_routes = before
+                if p.name not in self.broken:  # 早就坏了的，接口合不出来就算了，合得出来的回 503
+                    self._break(p, str(e), e.__cause__)
+                continue
+            for r in mine:
+                out.include_router(r, dependencies=[gate(p.name)] if self.tolerate else [])
         here = {path for _, path in self._paths.values()}
-        for p in self.plugins:
+        for p in self.live():
             if lost := sorted({*p.polls, *(path for _, path in p.large_bodies)} - here):
                 log.warning("插件 %s 的 polls 或 large_bodies 写了没有的地址 %s，日志和大小限制不会照它做", p.name, "、".join(lost))
         return out
@@ -373,7 +400,7 @@ class Kit:
         for m in getattr(route, "methods", None) or ["WEBSOCKET"]:
             owner, _ = self._paths.setdefault((m, _BLANK.sub("{}", route.path)), (p.name, route.path))
             if owner != p.name:
-                raise KitError(f"插件 {owner} 和 {p.name} 都有接口 {m} {route.path}")
+                raise KitError(f"插件 {owner} 和 {p.name} 都有接口 {m} {route.path}", clash=True)
         calls = _calls(d)
         whys = [c.why for c in calls if hasattr(c, "why")]
         if any(c in self.host.guards for c in calls):
@@ -539,11 +566,18 @@ class Kit:
         """建表、补列、做迁移。可以在服务启动时做，也可以只在命令行做，服务启动时改用 check()。
 
         engine 给有权改表结构的另一个账号的连接，不给就用站点平时的。
-        start=False 跳过 when="start" 的步骤，用在旧版服务还没停、新版就先升级的时候。"""
-        tables.upgrade(engine or self.host.engine(), self.plugins, self._extra, start, self._upgrade_failed if self.tolerate else None)
+        start=False 跳过 when="start" 的步骤，用在旧版服务还没停、新版就先升级的时候。
 
-    def _upgrade_failed(self, p: Plugin, e: Exception) -> None:
-        self._break(p, f"插件 {p.name} 的数据库升级没成：{type(e).__name__}", e)
+        允许跳过坏插件时，一个没升成也接着升别的，必须依赖它的不升，做完再抛 KitError。"""
+        bad: list[str] = []
+
+        def failed(p: Plugin, e: Exception) -> None:
+            self._break(p, f"插件 {p.name} 的数据库升级没成：{type(e).__name__}", e)
+            bad.append(p.name)
+
+        tables.upgrade(engine or self.host.engine(), self.plugins, self._extra, start, failed if self.tolerate else None, self.broken)
+        if bad:  # 别的都升好了，但升级命令要让人和脚本看得出没有全成
+            raise KitError(f"数据库升级没有全成：{'、'.join(bad)}。别的插件已经升好，原因在日志里")
 
     def _break(self, p: Plugin, why: str, cause: BaseException | None = None) -> None:
         """接好以后才坏的：不拆，只当它没开着，依赖它的也一起。不能跳过的照样抛错。"""

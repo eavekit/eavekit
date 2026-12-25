@@ -26,7 +26,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-from . import settings, wants
+from . import settings, wants, written
 from .errors import KitError, Refuse
 from .plugin import Plugin
 
@@ -77,27 +77,44 @@ class SiteFile:
     secrets: Mapping[str, str] = field(repr=False)
     replace: Mapping[str, str] = field(default_factory=dict)  # 用别的插件顶替某个依赖，交给 Kit(..., replace=here.replace)
 
-    def plugins(self) -> list[Plugin]:
-        """按写的把插件建出来，on = false 的不建。装着的版本和写的不一样就报错。"""
-        if wrong := self.problems():
+    def plugins(self, tolerate: bool = False) -> list[Plugin]:
+        """按写的把插件建出来，on = false 的不建。装着的版本和写的不一样就报错。
+
+        tolerate 和 Kit 的一起用：引用不了、建不出来的换成占位的，由 Kit 去跳过。文件本身写错的照样报错。"""
+        if not tolerate and (wrong := self.problems()):
             raise KitError("配置文件和装着的对不上：" + "；".join(wrong))
         out = []
-        for w in self.wanted:
-            if w.on:
-                args = {k: self.secret(v.removeprefix("secret:")) if isinstance(v, str) and v.startswith("secret:") else v for k, v in w.args.items()}
+        for w in (w for w in self.wanted if w.on):
+            args = {k: self.secret(v.removeprefix("secret:")) if isinstance(v, str) and v.startswith("secret:") else v for k, v in w.args.items()}
+            try:
+                if tolerate and (wrong := self._problem(w)):
+                    raise KitError(f"插件 {w.name} 和配置文件写的对不上：{wrong}")
                 plugin = self.kind(w)(**args)
-                if plugin.name != w.name:
-                    raise KitError(f"配置里写的是 {w.name}，代码里叫 {plugin.name}")
-                if lost := sorted(set(w.settings) - {s.key for s in plugin.settings}):
-                    raise KitError(f"插件 {w.name} 没有设置 {'、'.join(lost)}")
-                for s in plugin.settings:
-                    if s.key in w.settings:
-                        try:
-                            settings.clean(s, w.settings[s.key])
-                        except Refuse as e:
-                            raise KitError(f"配置文件里 {w.name} 的设置 {s.key} 不对：{e.detail}") from None
-                out.append(plugin)
+            except Exception as e:  # noqa: BLE001
+                if not tolerate:
+                    raise
+                out.append(self._absent(w, e))
+                continue
+            if plugin.name != w.name:
+                raise KitError(f"配置里写的是 {w.name}，代码里叫 {plugin.name}")
+            if lost := sorted(set(w.settings) - {s.key for s in plugin.settings}):
+                raise KitError(f"插件 {w.name} 没有设置 {'、'.join(lost)}")
+            for s in plugin.settings:
+                if s.key in w.settings:
+                    try:
+                        settings.clean(s, w.settings[s.key])
+                    except Refuse as e:
+                        raise KitError(f"配置文件里 {w.name} 的设置 {s.key} 不对：{e.detail}") from None
+            out.append(plugin)
         return out
+
+    def _absent(self, w: Wanted, cause: Exception) -> Plugin:
+        try:
+            told = written.of(self.where(w))
+        except (KitError, metadata.PackageNotFoundError):
+            told = {}
+        # 连它写了什么都读不出来的，当成不能跳过：说不定它就是守门的
+        return absent({"essential": not told, **told, "name": w.name, "version": told.get("version", w.version)}, cause)
 
     def kind(self, w: Wanted) -> type[Plugin]:
         """这个插件的类，要自己创建时用。关着的、没装在这台机器上的也能问，只要环境里有。"""
@@ -171,15 +188,12 @@ class SiteFile:
 
     def problems(self) -> list[str]:
         """要开的，写的和装着的哪里不一样，空的就是都对得上。"""
-        out = []
-        for w in (w for w in self.wanted if w.on):
-            if w.path:
-                if not (self.folder / w.path / "pyproject.toml").is_file():
-                    out.append(f"{w.name} 的文件夹 {w.path} 里没有 pyproject.toml")
-                continue
-            if w.here != w.version:
-                out.append(f"{w.name} 要 {w.version}，{f'装着的是 {w.here}' if w.here else '没有装'}")
-        return out
+        return [x for w in self.wanted if w.on and (x := self._problem(w))]
+
+    def _problem(self, w: Wanted) -> str:
+        if w.path:
+            return "" if (self.folder / w.path / "pyproject.toml").is_file() else f"{w.name} 的文件夹 {w.path} 里没有 pyproject.toml"
+        return "" if w.here == w.version else f"{w.name} 要 {w.version}，{f'装着的是 {w.here}' if w.here else '没有装'}"
 
     def requirements(self) -> str:
         """给 pip --require-hashes 用的清单，只有写了版本的插件。别的依赖由站点自己的锁文件管。"""
@@ -216,6 +230,15 @@ class SiteFile:
         if w.name not in points:
             raise KitError(f'插件 {w.name} 没说自己的类在哪，它的 pyproject.toml 要写 [project.entry-points."{GROUP}"]')
         return points[w.name]
+
+
+def absent(told: Mapping[str, Any], cause: Exception) -> Plugin:
+    """顶替一个引用不了的插件：名字、能力和依赖照它写的，一接上就报错，好让 Kit 说清是谁、连带了谁。told 见 written.py。"""
+    def setup(self: Plugin, kit: Any) -> None:
+        raise cause if isinstance(cause, KitError) else KitError(f"插件 {self.name} 引用时出错：{type(cause).__name__}") from cause
+
+    keep = {k: tuple(v) if isinstance(v, list) else v for k, v in told.items() if k in written.NAMES}
+    return type("Absent", (Plugin,), {**keep, "setup": setup})()
 
 
 def _sha256(file: Path) -> str:

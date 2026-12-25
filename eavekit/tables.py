@@ -3,7 +3,7 @@
 看一眼只查一次库，不是每张表查一次：插件多、数据库在另一台机器上时，启动快慢主要看查了几次。"""
 
 import logging
-from collections.abc import Callable, Collection, Iterator, Sequence
+from collections.abc import Callable, Collection, Container, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -137,14 +137,16 @@ def _alone(engine: Engine) -> Iterator[None]:
         pool.dispose()
 
 
-def upgrade(engine: Engine, plugins: Sequence[Plugin], extra: Collection[MetaData], start: bool, failed: Callable[[Plugin, Exception], None] | None = None) -> None:
-    """给了 failed，一个插件的升级没成就告诉它，接着做别的；不给就直接抛错。"""
+def upgrade(engine: Engine, plugins: Sequence[Plugin], extra: Collection[MetaData], start: bool, failed: Callable[[Plugin, Exception], None] | None = None,
+            skip: Container[str] = ()) -> None:
+    """给了 failed，一个插件的升级没成就告诉它，接着做别的；不给就直接抛错。skip 随时可能变多，在里面的不做。"""
     _warn_sqlite(engine)
     with _alone(engine):
-        _upgrade(engine, plugins, extra, start, failed)
+        _upgrade(engine, plugins, extra, start, failed, skip)
 
 
-def _upgrade(engine: Engine, plugins: Sequence[Plugin], extra: Collection[MetaData], start: bool, failed: Callable[[Plugin, Exception], None] | None) -> None:
+def _upgrade(engine: Engine, plugins: Sequence[Plugin], extra: Collection[MetaData], start: bool, failed: Callable[[Plugin, Exception], None] | None,
+             skip: Container[str]) -> None:
     now = look(engine, plugins, extra)
     for m in (meta, *extra):
         if any(t.name not in now.tables for t in m.tables.values()):
@@ -162,10 +164,13 @@ def _upgrade(engine: Engine, plugins: Sequence[Plugin], extra: Collection[MetaDa
             failed(p, e)
 
     for p in plugins:
-        with one(p):
-            _tables(engine, p, now)
+        if p.name not in skip:
+            with one(p):
+                _tables(engine, p, now)
     with Session(engine) as db:
-        for p in (p for p in plugins if p.name not in bad):
+        for p in plugins:
+            if p.name in bad or p.name in skip:  # 它要用的那个没升成，它的步骤也不能做，更不能记成做过
+                continue
             with one(p):
                 _steps(db, p, now, start)
 

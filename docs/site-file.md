@@ -93,6 +93,8 @@ key = here.secret("vault_key")    # 用的时候再读，不要存到别处
 
 用插件管理的，写 `Manager(folder, fixed=here.fixed)`。写了 `[replace]`、`skip` 或 `force` 的，建 `Kit` 时加上 `**here.kit`。
 
+站点允许跳过坏插件的，两处都写：`Kit(Site(), here.plugins(tolerate=True), tolerate=True, **here.kit)`。这样连引用时就出错的也能跳过。
+
 ## 装和核对
 
 ```bash

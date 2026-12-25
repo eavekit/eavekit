@@ -13,8 +13,10 @@ SITE = "site"  # 替代里写它，表示这份能力由站点自己给，不用
 
 
 def number(version: str) -> tuple[int, int, int]:
-    """1.2.3 → (1, 2, 3)，不够三段的补 0，加号后面的不算。"""
-    got = [int(x) for x in version.split("+")[0].split(".")]
+    """1.2.3 → (1, 2, 3)，不够三段的补 0，后面的 rc1、+eave 不算。"""
+    if not (m := re.match(r"\d+(\.\d+){0,2}", version)):
+        raise ValueError(f"版本号要写成 0.2.1 这样，现在是 {version or '空的'}")
+    got = [int(x) for x in m[0].split(".")]
     return tuple((got + [0, 0, 0])[:3])  # type: ignore[return-value]
 
 
@@ -60,7 +62,7 @@ def check(plugins: Iterable[Plugin], replace: Mapping[str, str], forced: Collect
             if not PROJECT.fullmatch(p.project):
                 raise KitError(f"插件 {p.name} 的 project 要写成「组织/仓库」，现在是 {p.project}", p.name)
             if (other := by.setdefault(p.project, p)) is not p:
-                raise KitError(f"插件 {other.name} 和 {p.name} 写着同一个 project", p.name)
+                raise KitError(f"插件 {other.name} 和 {p.name} 写着同一个 project", clash=True)
     out: dict[str, list[str]] = {}
     for p in plugins:
         of(p, "suggests")
@@ -71,7 +73,11 @@ def check(plugins: Iterable[Plugin], replace: Mapping[str, str], forced: Collect
                 continue
             if instead not in by:
                 raise KitError(f"插件 {p.name} 依赖 {Want(instead, want.rules if instead == want.project else ())}，但没有装。装上它，或者在站点里写明用什么替代", p.name, instead)
-            if instead == want.project and not want.allows(by[instead].version):
+            try:
+                fits = instead != want.project or want.allows(by[instead].version)
+            except ValueError as e:
+                raise KitError(f"插件 {by[instead].name} 的 version 不对：{e}", by[instead].name) from None
+            if not fits:
                 if p.name not in forced:
                     raise KitError(f"插件 {p.name} 要 {want}，装着的是 {by[instead].version}", p.name)
                 if waived is not None:

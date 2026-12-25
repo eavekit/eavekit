@@ -8,7 +8,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Column, Integer, MetaData, Table, inspect, select
 
-from eavekit import VERSION, Kit, KitError, Migration, Plugin, Task, testing
+from eavekit import VERSION, Kit, KitError, Migration, Permission, Plugin, Task, site, testing
 
 MAIL = "eavekit/eavekit-plugin-mail"
 
@@ -57,13 +57,13 @@ def test_one_bad_plugin_is_left_out(host, bad):
         strict.router()
         strict.start()
     kit = Kit(host, [broken, good], tolerate=True)
+    app = FastAPI()
+    app.include_router(kit.router())
     kit.check()
     kit.start()
     assert names(kit) == ["good"] and list(kit.broken) == ["bad"]
     why = kit.broken["bad"].why
     assert "bad" in why and "abc123" not in why and kit.broken["bad"].because == ""
-    app = FastAPI()
-    app.include_router(kit.router())
     c = TestClient(app, headers={"x-can": ""})
     assert c.get("/good").status_code == 200 and c.get("/bad").status_code in (404, 503)
     with host.session() as db:
@@ -97,13 +97,13 @@ def test_those_that_need_it_stay_down_too(host, how):
 
 def test_essential_ones_still_stop_everything(host):
     vault = make("vault", ("vault",), start=boom)
-    login = make("login", ("login",), needs=("vault",), essential=True)
+    login = make("login", ("login",), needs=("vault",))  # 没写 essential 也算，它是守门的
     kit = Kit(host, [vault, login, make("x")], tolerate=True)
     with pytest.raises(KitError, match="vault 启动时出错"):  # 它必须依赖的跟着算
         kit.start()
     with pytest.raises(KitError, match="接上时出错"):
-        Kit(host, [make("login", essential=True, setup=boom)], tolerate=True)
-    assert list(Kit(host, [make("other", essential=True, setup=boom)], tolerate=True, skippable=("other",)).broken) == ["other"]
+        Kit(host, [make("other", essential=True, setup=boom), make("x")], tolerate=True)
+    assert list(Kit(host, [make("other", essential=True, setup=boom), make("x")], tolerate=True, skippable=("other",)).broken) == ["other"]
     with pytest.raises(KitError, match="不能改成允许跳过"):
         Kit(host, [login, vault], tolerate=True, skippable=("login",))
 
@@ -126,7 +126,8 @@ def test_failed_upgrade_stops_only_that_one(host):
     with pytest.raises(RuntimeError):
         Kit(host, plugins).prepare()
     kit = Kit(host, plugins, tolerate=True)
-    kit.prepare()
+    with pytest.raises(KitError, match="没有全成：b"):  # 升级命令要看得出来
+        kit.prepare()
     assert set(kit.broken) == {"b", "c"} and "升级没成" in kit.broken["b"].why
     serve = Kit(host, plugins, tolerate=True)  # 另一个进程，自己看出来
     serve.check()
@@ -165,3 +166,128 @@ def test_site_mistakes_are_never_skipped(host):
 def test_version_is_written_once():
     told = tomllib.loads((Path(__file__).parent.parent / "pyproject.toml").read_text("utf-8"))
     assert told["project"]["version"] == f"{VERSION}+eave"
+
+
+def test_those_that_need_a_failed_one_are_not_upgraded_either(host):
+    """b 没升成，要用它的 c 不能接着升，更不能记成做过。"""
+    b, _ = table("b")
+    c, _ = table("c")
+    ran = []
+
+    def plugins(step):
+        return [make("b", ("b",), metadata=b, migrations=(Migration("fix", step),)),
+                make("c", needs=("b",), metadata=c, migrations=(Migration("copy", lambda db: ran.append(1)),))]
+
+    Kit(host, [make("b", ("b",), metadata=b), make("c", needs=("b",), metadata=c)]).prepare()
+    with pytest.raises(KitError):
+        Kit(host, plugins(boom), tolerate=True).prepare()
+    assert ran == []
+    fixed = Kit(host, plugins(lambda db: None))
+    assert fixed.plan() == ["做步骤 b:fix", "做步骤 c:copy"]
+    fixed.prepare()
+    assert ran == [1]
+
+
+def test_site_asks_login_who_is_there(tmp_path):
+    """站点认人时要问登录插件，得等 Kit 建好才行。"""
+    class Site(testing.Site):
+        kit = None
+
+        def user(self, *perms):
+            assert self.kit.service("login")
+            return super().user(*perms)
+
+    here = Site(tmp_path)
+    here.kit = Kit(here, [make("login", ("login",)), make("x")], tolerate=True)
+    here.kit.router()
+    assert here.kit.broken == {}
+    here.kit = None
+    kit = Kit(here, [make("login", ("login",)), make("x")], tolerate=True)
+    with pytest.raises(AttributeError):  # 站点自己的错，不算在插件头上
+        kit.router()
+    assert kit.broken == {}
+    here.engine().dispose()
+
+
+def test_nothing_left_is_the_site_s_problem(host):
+    with pytest.raises(KitError, match="没有一个插件能启动"):
+        Kit(host, [make("a", setup=boom), make("b", needs=("zzz",))], tolerate=True)
+
+
+def test_guards_cannot_be_skipped_or_forced(host):
+    for name, gives in (("safety", ("vault", "safety")), ("login", ("login",))):
+        with pytest.raises(KitError, match="接上时出错"):
+            Kit(host, [make(name, gives, setup=boom), make("x")], tolerate=True)
+        with pytest.raises(KitError, match="不能强制加载"):
+            Kit(host, [make(name, gives, protocol="0.9")], force={name: f"0.2.0@{VERSION}"})
+
+
+def write(folder, name, body="", plugin=""):
+    home = folder / name
+    home.mkdir()
+    (home / "pyproject.toml").write_text(f'[project.entry-points."eavekit.plugins"]\n{name} = "{name}_mod:P"\n')
+    told = f"class P(Plugin):\n    name = \"{name}\"\n    protocol = \"0.1\"\n    version = \"0.1.0\"\n{plugin}\n"
+    (home / f"{name}_mod.py").write_text(f"from eavekit import Plugin\n{body}\n{told}")
+
+
+def test_import_errors_can_be_skipped(host, tmp_path):
+    write(tmp_path, "fine_a")
+    write(tmp_path, "bad_a", "from eavekit import NoSuchThing", "    provides = (\"thing\",)")
+    write(tmp_path, "user_a", plugin="    needs = (\"thing\",)")
+    file = tmp_path / "site.toml"
+    file.write_text("".join(f'[plugins.{n}]\npath = "{n}"\n' for n in ("fine_a", "bad_a", "user_a")))
+    here = site.read(file)
+    with pytest.raises(ImportError):
+        here.plugins()
+    kit = Kit(host, here.plugins(tolerate=True), tolerate=True, **here.kit)
+    assert names(kit) == ["fine_a"] and kit.broken["bad_a"].why == "插件 bad_a 引用时出错：ImportError" and kit.broken["user_a"].because == "bad_a"
+    write(tmp_path, "gate_a", "from eavekit import NoSuchThing", "    provides = (\"login\",)")  # 守门的，引用不了也认得出来
+    write(tmp_path, "mess_a", "这不是代码 (")  # 读都读不懂，说不定是守门的
+    for n in ("gate_a", "mess_a"):
+        file.write_text(f'[plugins.fine_a]\npath = "fine_a"\n[plugins.{n}]\npath = "{n}"\n')
+        with pytest.raises(KitError, match=f"{n} 引用时出错"):
+            Kit(host, site.read(file).plugins(tolerate=True), tolerate=True)
+    file.write_text('[plugins.fine_a]\npath = "fine_a"\n[plugins.gone_a]\nversion = "1.0.0"\n')
+    with pytest.raises(KitError, match="gone_a 和配置文件写的对不上：gone_a 要 1.0.0，没有装"):
+        Kit(host, site.read(file).plugins(tolerate=True), tolerate=True)
+
+
+def test_clashes_are_for_the_site_to_settle(host):
+    keys = {"permissions": (Permission("a:b", "x", "y"),)}
+    for pair in ([make("one", **keys), make("two", **keys)], [make("two", **keys), make("one", **keys)]):
+        with pytest.raises(KitError, match="都声明了权限"):
+            Kit(host, pair, tolerate=True)
+
+
+def test_half_set_up_ones_are_closed_and_their_tables_stay_listed(host):
+    did, (meta, _) = [], table("t")
+    bad = make("t", metadata=meta,
+               setup=lambda self, kit: (did.append("开"), boom()), stop=lambda self: did.append("关"))
+    kit = Kit(host, [bad, make("lacks", needs=("zzz",), stop=lambda self: did.append("没开过")), make("x")], tolerate=True)
+    assert did == ["开", "关"] and "t_items" in kit.tables
+
+
+@pytest.mark.parametrize("version, fits", [("0.2.0rc1", True), ("0.2.0.dev1", True), ("0.1", False), ("", None), ("x", None)])
+def test_odd_versions(host, version, fits):
+    plugins = [make("m", project="o/m", version=version), make("u", depends=("o/m >=0.2",))]
+    if fits:
+        assert Kit(host, plugins).plugins
+    else:
+        with pytest.raises(KitError, match="装着的是" if fits is False else "插件 m 的 version 不对"):
+            Kit(host, plugins)
+
+
+def test_down_before_the_routes_are_joined_still_says_so(host):
+    kit = Kit(host, [make("t", start=boom), make("x")], tolerate=True)
+    kit.start()
+    app = FastAPI()
+    app.include_router(kit.router())
+    assert TestClient(app, headers={"x-can": ""}).get("/t").status_code == 503
+    kit.stop()
+
+
+def test_plugin_naming_someone_else_does_not_hide_the_error(host):
+    def setup(self, kit):
+        raise KitError("怪它", "没装的")
+
+    assert "怪它" in Kit(host, [make("a", setup=setup), make("x")], tolerate=True).broken["a"].why

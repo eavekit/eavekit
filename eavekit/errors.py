@@ -6,9 +6,10 @@ class KitError(RuntimeError):
 
     plugin 是出在哪个插件身上，站点自己写错的是空的。lacks 是它缺什么：短名、项目名或能力。"""
 
-    def __init__(self, why: str, plugin: str = "", lacks: str = "") -> None:
+    def __init__(self, why: str, plugin: str = "", lacks: str = "", clash: bool = False) -> None:
+        """clash 是两个插件撞在一起了，说不清怪谁，要站点来定，任何时候都不跳过。"""
         super().__init__(why)
-        self.plugin, self.lacks = plugin, lacks
+        self.plugin, self.lacks, self.clash = plugin, lacks, clash
 
 
 class Refuse(HTTPException):
