@@ -6,28 +6,36 @@
 // 插件给 slots：{ 位置名: 数据或函数 }，往别的页面放东西，名字和后端的对应，只在一个站点用的以 site. 开头。
 // 插件给 keys：{ 按键: { title, run } }，全站有效的快捷键，两个插件用同一个就报错。
 // 插件给 moved：{ 旧地址: 新地址 }，页面搬家后旧链接照样能开，长期保留。
-// 插件给 menus，每项至少有 path、title、component，其余字段原样交给站点的侧栏和路由用。
-// 插件给 blocks：界面上的一块，写明适配了哪些位置、建议放哪，最后放哪由站长定，见 arrange 和协议第 10 节。
+// 插件给 blocks：界面上的一块，整页也是一块。写明适配了哪些位置、建议放哪，最后放哪由站长定，见 arrange 和协议第 10 节。
 
 export const PROTOCOL = [0, 1] // 插件协议的版本，和后端一致。0.x 时小版本不同就当不兼容
 
 export function definePlugin(plugin) {
-  if (!plugin.name) throw new Error('插件要写 name')
-  return { protocol: '', requires: [], menus: [], slots: {}, keys: {}, moved: {}, blocks: [], ...plugin }
+  checkProtocol(plugin)
+  return { slots: {}, keys: {}, moved: {}, blocks: [], ...plugin }
 }
 
-// 没写版本的是旧插件，不查
-function checkProtocol({ name, protocol }) {
-  if (!protocol) return
+// 老写法和版本，写错了当场就报错，说清改成什么
+function checkProtocol(plugin) {
+  const { name, protocol } = plugin
+  if (!name) throw new Error('插件要写 name')
+  if ('menus' in plugin) throw new Error(`插件 ${name} 还写着 menus，这种写法不收了，每一页改成 blocks 里的一块：{ id, title, component, path, fits: ['page'] }`)
+  if ('requires' in plugin) throw new Error(`插件 ${name} 还写着 requires，删掉它，依赖只写在后端的 depends 里`)
+  if (!protocol) throw new Error(`插件 ${name} 没写 protocol，加上 protocol: '${PROTOCOL.join('.')}'`)
   const [major, minor] = /^\d+\.\d+$/.test(protocol) ? protocol.split('.').map(Number) : []
   if (major !== PROTOCOL[0] || minor > PROTOCOL[1] || (major === 0 && minor !== PROTOCOL[1])) throw new Error(`插件 ${name} 要插件协议 ${protocol}，框架现在是 ${PROTOCOL.join('.')}`)
+}
+
+function checkDefined(plugin) {
+  checkProtocol(plugin)
+  if (!plugin.blocks || !plugin.slots) throw new Error(`插件 ${plugin.name} 要用 definePlugin 包起来`)
 }
 
 // 把每个插件的同一种声明合成一份，重复的报错
 function merge(plugins, kind, what) {
   const all = new Map()
   for (const p of plugins) {
-    for (const [key, value] of Object.entries(p[kind] ?? {})) {
+    for (const [key, value] of Object.entries(p[kind])) {
       if (all.has(key)) throw new Error(`插件 ${all.get(key).plugin} 和 ${p.name} 都用了${what} ${key}`)
       all.set(key, { plugin: p.name, value })
     }
@@ -43,39 +51,33 @@ export const PLACES = {
 // 除了上面这些，还有别的页面里的开头和末尾，例如 posts.start、posts.end，和只在一个站点用的 site.
 const isPlace = (name) => Object.hasOwn(PLACES, name) || /^[a-z][a-z0-9_-]*\.(start|end)$/.test(name) || /^site\../.test(name)
 
-// 一个插件的全部块。老插件只写 menus 的，每一页当成一块只适配了 page 的，old 是真。
+// 一个插件的全部块。
 // 不认识的位置多半是新框架才有的，说一声就当没写；strict 时报错，给插件自己的测试查错字
 function blocksOf(plugin, strict = false) {
-  const own = (plugin.blocks ?? []).map((b) => {
+  const all = plugin.blocks.map((b) => {
     const say = (what) => { throw new Error(`插件 ${plugin.name} 的 ${b.id ?? '一块'}${what}`) }
-    const menu = plugin.menus?.find((m) => b.path && m.path === b.path)
     const { id, order = 50 } = b, wrote = b.fits ?? [], fits = wrote.filter(isPlace), odd = [...wrote, ...(b.at ?? [])].filter((p) => !isPlace(p))
     const wish = (b.at ?? []).filter(isPlace), at = wish.length ? wish : fits.slice(0, 1)
     const path = b.path ?? (fits.includes('page') ? `/${plugin.name}/${id}` : undefined) // 没写地址的都用这个，换个站点链接也一样
-    const all = { ...menu, ...b, ...(path && { path }), fits, at, order, old: false, plugin: plugin.name, key: b.path ? `${plugin.name}:${b.path}` : `${plugin.name}.${id}` } // 有地址的按地址认，老插件改成新写法后，站长挪过的还在
+    const block = { ...b, ...(path && { path }), fits, at, order, plugin: plugin.name, key: b.path ? `${plugin.name}:${b.path}` : `${plugin.name}.${id}` } // 有地址的按地址认，站长挪过的存着这个键，不能改
     if (!/^[a-z][a-z0-9_]*$/.test(id ?? '')) say('没有写对 id')
-    if (!all.title || !all.component) say('要写 title 和 component')
+    if (!b.title || !b.component) say('要写 title 和 component')
     if (!wrote.length) say('要在 fits 里写适配了哪些位置')
     if (odd.length && strict) say(`写了不认识的位置 ${odd[0]}`)
     if (odd.length) console.warn(`插件 ${plugin.name} 的 ${id} 写了不认识的位置 ${odd.join('、')}，当它没写`)
     const extra = at.find((p) => !fits.includes(p))
     if (extra) say(`建议放在 ${extra}，但没有适配它`)
     if (!Number.isFinite(order)) say('的 order 要是数字')
-    return all
+    return block
   })
-  const lost = own.find((b, i) => !plugin.blocks[i].path && b.path && plugin.menus?.some((m) => m.path === b.path))
-  if (lost) throw new Error(`插件 ${plugin.name} 的 ${lost.id} 没写 path，默认的 ${lost.path} 已经是菜单里的一页。是同一页就写上 path`)
-  const old = (plugin.menus ?? []).filter((m) => !own.some((b) => b.path && b.path === m.path)).map((m) => ({
-    ...m, key: `${plugin.name}:${m.path}`, plugin: plugin.name, fits: ['page'], at: ['page'], order: 50, old: true
-  }))
-  const all = [...old, ...own], twice = all.find((b, i) => all.findIndex((x) => x.key === b.key) !== i)
-  if (twice) throw new Error(`插件 ${plugin.name} 有两块都叫 ${twice.id ?? twice.path}`)
+  const twice = all.find((b, i) => all.findIndex((x) => x.key === b.key) !== i)
+  if (twice) throw new Error(`插件 ${plugin.name} 有两块都叫 ${twice.path ?? twice.id}`)
   return all
 }
 
 /** 单独查一个插件写得对不对，不对就抛错。一个个加载插件的站点先查再放进 createKit，坏的那个就不连累别的。 */
 export function checkPlugin(plugin, { strict = false } = {}) {
-  checkProtocol(plugin)
+  checkDefined(plugin)
   blocksOf(plugin, strict)
 }
 
@@ -108,18 +110,17 @@ export function createKit({ host, plugins = [], strict = false }) {
   const names = plugins.map((p) => p.name)
   const twice = names.find((n, i) => names.indexOf(n) !== i)
   if (twice) throw new Error(`插件 ${twice} 装了两次`)
-  for (const p of plugins) {
-    checkProtocol(p)
-    const lack = p.requires.find((n) => !names.includes(n))
-    if (lack) throw new Error(`插件 ${p.name} 依赖 ${lack}，但没有装`)
-  }
+  plugins.forEach(checkDefined)
   const keys = [...merge(plugins, 'keys', '快捷键')].map(([key, { plugin, value }]) => ({ key, plugin, ...value }))
   const moved = Object.fromEntries([...merge(plugins, 'moved', '旧地址')].map(([from, { value }]) => [from, value]))
-  const menus = plugins.flatMap((p) => p.menus)
-  const still = menus.find((m) => Object.hasOwn(moved, m.path))
-  if (still) throw new Error(`${still.path} 还有页面在用，不能写进 moved`)
   const blocks = plugins.flatMap((p) => blocksOf(p, strict))
+  const paths = new Map()
+  for (const { path, plugin } of blocks.filter((b) => b.path)) {
+    if (Object.hasOwn(moved, path)) throw new Error(`${path} 还有页面在用，不能写进 moved`)
+    if (paths.has(path)) throw new Error(`插件 ${paths.get(path)} 和 ${plugin} 的页面都用了地址 ${path}`)
+    paths.set(path, plugin)
+  }
   // 往这个位置放了东西的插件，按安装先后：[{ plugin, value }]。没人放就是空的
-  const slot = (name) => plugins.filter((p) => Object.hasOwn(p.slots ?? {}, name)).map((p) => ({ plugin: p.name, value: p.slots[name] }))
-  return { host, names, has: (name) => names.includes(name), menus, slot, keys, moved, blocks, arrange: (now) => arrange(blocks, { can: host.can?.bind(host), ...now }) }
+  const slot = (name) => plugins.filter((p) => Object.hasOwn(p.slots, name)).map((p) => ({ plugin: p.name, value: p.slots[name] }))
+  return { host, names, has: (name) => names.includes(name), slot, keys, moved, blocks, arrange: (now) => arrange(blocks, { can: host.can?.bind(host), ...now }) }
 }

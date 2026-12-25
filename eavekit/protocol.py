@@ -8,7 +8,7 @@ from .errors import KitError
 from .plugin import Plugin
 
 log = logging.getLogger("eavekit")
-VERSION = "0.1.22"  # 框架自己的版本，和 pyproject.toml 一样，测试会核对
+VERSION = "0.1.23"  # 框架自己的版本，和 pyproject.toml 一样，测试会核对
 PROTOCOL = (0, 1)  # 0.x 还没稳定，小版本不同就当不兼容；1.0 起大版本变了才不兼容
 SLOTS = frozenset({"approvals.pending", "approvals.mine", "approvals.history", "project.tab", "monitor.queue", "monitor.checks", "menu.badge"})
 EVENTS = frozenset({"file.text", "file.replaced", "file.derived", "file.purged"})
@@ -17,7 +17,7 @@ HOST_ONLY = frozenset({"machine", "step_up", "people", "storage"})  # 直接用 
 COMMON = frozenset(n.split(".")[0] for n in SLOTS | EVENTS | AFTER)  # 公用的名字开头，写错了要报错
 # 协议第 8 节的能力，和给人看的说法，搜索和筛选用
 CAPABILITIES = {
-    "login": "登录", "step_up": "重新验证身份", "sso": "单点登录", "people": "查人", "contacts": "联系方式",
+    "login": "登录", "visitor": "访客登录", "step_up": "重新验证身份", "sso": "单点登录", "people": "查人", "contacts": "联系方式",
     "storage": "放文件的目录", "machine": "核对节点",
     "vault": "加密存放", "safety": "限频和封禁", "mail": "寄邮件", "notify": "通知", "approval": "审批", "content": "网站内容",
     "github": "读 GitHub 仓库", "files": "文件", "files.photos": "网盘里的照片", "search": "检索", "search.passages": "挑原文",
@@ -43,22 +43,24 @@ def heard(plugins: Collection[Plugin]) -> None:
             owner = by.get(head)
             if owner is None and "." in name and name not in EVENTS | AFTER and not name.startswith(SITE) and head not in COMMON:
                 log.info("插件 %s 要听 %s，但插件 %s 没有装，这件事不会来", p.name, name, head)
-            if p.protocol and owner and owner.protocol and name not in EVENTS | AFTER and name not in owner.emits and (owner is not p or owner.emits):
+            if owner and name not in EVENTS | AFTER and name not in owner.emits and (owner is not p or owner.emits):
                 raise KitError(f"插件 {p.name} 要听 {name}，但插件 {owner.name} 没有说会发它", p.name)
 
 
 def check(p: Plugin, forced: bool = False) -> bool:
-    """版本对不上、位置或事件的名字写错，装上时就报错。没写版本的是旧插件，不查。
+    """版本对不上、位置或事件的名字写错、还是老写法，装上时就报错。
 
     forced 是站点说了要强制加载：只放过协议版本对不上，返回有没有真的放过。"""
-    if p.protocol and not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", p.name):
+    if not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", p.name):
         raise KitError(f"插件的名字只能用小写字母、数字和下划线，字母开头，最长 40 个字，现在是 {p.name}")
     if f"{p.name}." == SITE or p.name in COMMON:
         raise KitError(f"插件不能叫 {p.name}，以它开头的名字是留给站点或公用的")
     if both := sorted(HOST_ONLY & set(p.provides)):
         raise KitError(f"插件 {p.name} 不能提供 {'、'.join(both)}，这几样只能由站点提供")
+    if getattr(p, "requires", ()):
+        raise KitError(f"插件 {p.name} 还写着 requires，这种写法不收了，改成 depends，写完整的项目名：depends = (\"组织/仓库 >=0.1,<0.2\",)")
     if not p.protocol:
-        return False
+        raise KitError(f"插件 {p.name} 没写 protocol，加上 protocol = \"{PROTOCOL[0]}.{PROTOCOL[1]}\"")
     try:
         major, minor = map(int, p.protocol.split("."))
     except ValueError:
@@ -71,6 +73,4 @@ def check(p: Plugin, forced: bool = False) -> bool:
             raise KitError(f"插件 {p.name} 用了不认识的{kind} {'、'.join(wrong)}")
     if wrong := [n for n in p.emits if not n.startswith(f"{p.name}.")]:
         raise KitError(f"插件 {p.name} 只能发自己名下的事件，{'、'.join(wrong)} 要以 {p.name}. 开头")
-    if wrong := [s.key for s in p.settings if not isinstance(s.default, bool | int | float | str)]:
-        raise KitError(f"插件 {p.name} 的设置 {'、'.join(wrong)} 没有写默认值，或类型不对")
     return waived

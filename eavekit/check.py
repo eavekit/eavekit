@@ -30,19 +30,16 @@ def home(plugin) -> tuple[Path, str]:
 
 
 def readme(plugin) -> Path:
-    """说明在哪：先看包里，再看仓库最外层。"""
+    """说明在哪：仓库最外层，和 pyproject.toml 放一起。只有一个文件的插件，在它旁边，同名。"""
     here, _ = home(plugin)
-    if not here.is_dir():
-        return here.with_suffix(".md")
-    inside, outside = here / "README.md", here.parent / "README.md"
-    return outside if not inside.is_file() and outside.is_file() and (here.parent / "pyproject.toml").is_file() else inside
+    return here.parent / "README.md" if here.is_dir() else here.with_suffix(".md")
 
 
 def written(plugin) -> str | None:
     """说明的内容，没有就是空。从安装包装的插件旁边没有这个文件，内容在安装包的元数据里。"""
-    if (file := readme(plugin)).is_file():
-        return file.read_text("utf-8")
     here, name = home(plugin)
+    if (file := readme(plugin)).is_file() and (here.is_file() or (file.parent / "pyproject.toml").is_file()):  # 旁边没有 pyproject.toml 的，不是它的仓库
+        return file.read_text("utf-8")
     for dist in metadata.packages_distributions().get(name.partition(".")[0], []) if here.is_dir() else []:
         if text := metadata.metadata(dist).json.get("description"):
             return str(text)
@@ -74,6 +71,17 @@ def imports(here: Path, name: str):
                 yield from ((file, f"{module}.{a.name}") for a in node.names)
 
 
+def sends(here: Path):
+    """代码里直接写着名字发的事件，返回 (文件, 怎么发的, 事件)。名字是变量的看不出来。"""
+    for file in here.rglob("*.py") if here.is_dir() else [here]:
+        for node in ast.walk(ast.parse(file.read_text("utf-8"))):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ("emit", "after"):
+                how = node.func.attr
+                name = node.args[how == "after"] if len(node.args) > (how == "after") else None
+                if isinstance(name, ast.Constant) and isinstance(name.value, str) and re.fullmatch(r"[a-z][a-z0-9_]*\.[a-z0-9_.]+", name.value):
+                    yield file, how, name.value
+
+
 def routes(plugin) -> set[str]:
     return {f"{m} {r.path}" for router in plugin.routers() for r in merge.flat(router) for m in (getattr(r, "methods", None) or ["WEBSOCKET"])}
 
@@ -94,6 +102,17 @@ def problems(kit, api: dict[str, list[str]] | None = None) -> list[str]:
             top, *rest = module.split(".")  # 插件自己的测试里只装了自己，别的插件只能从包名认
             if top.startswith("eavekit_") and top != name.split(".")[0] and top not in homes.values() and rest[:1] != ["api"]:
                 say(f"{file.name} 引用了别的插件的内部代码 {module}")
+
+        how_sent: dict[str, str] = {}
+        for file, how, event in sends(here):
+            if how_sent.setdefault(event, how) != how:
+                say(f"{file.name} 里 {event} 用 kit.emit 和 kit.after 都发，一个事件只用一种")
+            if event.split(".")[0] in homes.keys() - {p.name}:
+                say(f"{file.name} 替别的插件发 {event}，只能发自己名下的")
+            right, wrong = ("on", "after") if how == "emit" else ("after", "on")
+            for other in kit.plugins:
+                if event in getattr(other, wrong) and event not in getattr(other, right):
+                    say(f"{event} 是用 kit.{how} 发的，插件 {other.name} 写在 {wrong} 里，收不到，要写在 {right} 里")
 
         mine, doc = routes(p), written(p)
         here_paths = {x.split(" ", 1)[1] for x in mine}

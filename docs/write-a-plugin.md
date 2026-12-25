@@ -177,7 +177,9 @@ assert TestClient(app).post("/drinks", json=tea).status_code == 401
 只给逻辑，不带样式。页面由站点写，所以同一个插件住进哪家，就长成哪家的样子。
 
 ```js
-export const drinksPlugin = ({ menus = [] } = {}) => ({ name: 'drinks', protocol: '0.1', requires: [], menus })
+import { definePlugin } from 'eavekit-web'
+
+export const drinksPlugin = ({ blocks = [] } = {}) => definePlugin({ name: 'drinks', protocol: '0.1', blocks })
 
 export const createDrinks = ({ api }) => ({
   pour: async what => (await api.post('/drinks', { what })).cups
@@ -191,7 +193,7 @@ export const createDrinks = ({ api }) => ({
 1. [说明](plugin-readme.md)写好，图标照[画法](icons.md)来一个。
 2. [测试](test-a-plugin.md)写够：谁能进，谁进不来，装上、升级、停了再开。
 3. 要和别的插件一起装的，写 `project`、`depends` 和 `suggests`，见[协议第 3 节](../protocol/plugin.md#依赖别的插件试用)。
-4. 想能在后台里点一下就装，照[协议第 14 节](../protocol/package.md#想能在后台安装插件要这样写试用)写。`pyproject.toml` 里要有入口点，模板已经写好，老插件自己补上：
+4. 想能在后台里点一下就装，照[协议第 14 节](../protocol/package.md#想能在后台安装插件要这样写试用)写。`pyproject.toml` 里要有入口点，模板已经写好：
 
    ```toml
    [project.entry-points."eavekit.plugins"]

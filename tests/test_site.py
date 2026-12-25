@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from eavekit import Kit, KitError, site, testing
+from eavekit import Kit, KitError, Plugin, Setting, site, testing
 
 CODE = '''
 from eavekit import Plugin, Setting
@@ -158,6 +158,20 @@ def test_more_mistakes(put, tmp_path):
             site.read(put(n, f"[plugins.NAME]\n{text}\n", points)).plugins()
 
 
+def test_secret_setting_in_the_file_is_refused(put, monkeypatch):
+    class Door(Plugin):
+        name, protocol = "door_h", "0.1"
+        settings = (Setting("door_key", "钥匙", "", secret=True),)
+
+    monkeypatch.setattr(site.SiteFile, "kind", lambda *_: Door)
+    here = site.read(put("h", '[plugins.NAME]\npath = "plugins/NAME"\nsettings = { door_key = "" }\n'))
+    assert here.plugins()  # 空着的等于没写
+    here.wanted[0].settings["door_key"] = "abc123"
+    with pytest.raises(KitError, match="door_key") as e:
+        here.plugins()
+    assert "abc123" not in str(e.value)  # 只说名字，不把值带出来
+
+
 def test_secrets_are_read_when_asked(tmp_path, monkeypatch):
     (tmp_path / "key").write_text("从文件来\n", "utf-8")
     (tmp_path / "site.toml").write_text('[secrets]\na = "env:EAVE_TEST_A"\nb = "file:key"\nc = "file:gone"\n')
@@ -189,3 +203,8 @@ def test_the_page_lists_the_same_plugins():
     for way, on in (("开", True), ("关", False)):
         want = {titles[n] for n, x in site.official().items() if x["on"] is on}
         assert {re.sub("（.*）", "", x) for x in told[way].split("、")} == want
+
+
+def test_absent_tells_the_real_reason(tmp_path):
+    with pytest.raises(KitError, match="找不到它的包"):
+        Kit(testing.Site(tmp_path), [site.absent({"name": "a"}, KitError("找不到它的包"))])

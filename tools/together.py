@@ -6,7 +6,7 @@ python tools/together.py --only mail,alerts      只跑这几个，别的照样�
 python tools/together.py --pg postgresql+psycopg://postgres@127.0.0.1:5432
                                                  再用 PostgreSQL 跑一遍。要能建库，每个插件一个 eavekit_try_名字，每次删掉重建
 
-要 gh（登录过）、git、node。日志在 --logs 写的文件夹，不写就放临时文件夹。有一个没过，退出码就是 1。
+要 gh（登录过）、git、node、npm。日志在 --logs 写的文件夹，不写就放临时文件夹。有一个没过，退出码就是 1。
 """
 
 import argparse
@@ -69,7 +69,7 @@ def env(home: Path, sunlatch: Path, plugins: list[Path]) -> Path:
     return python
 
 
-def ways(python: Path, repo: Path, pg: str) -> list[tuple]:
+def ways(python: Path, repo: Path, pg: str, vue: Path) -> list[tuple]:
     """一个插件要跑哪几遍：(名字, 哪一遍, 命令, 在哪跑, 环境变量)。"""
     name, tests = repo.name.removeprefix(HEAD), [str(python), "-m", "pytest", "-q", "-p", "no:cacheprovider"]
     out = [(name, "SQLite", tests, repo, {})]
@@ -78,6 +78,7 @@ def ways(python: Path, repo: Path, pg: str) -> list[tuple]:
         out.append((name, "PostgreSQL", tests, repo, {"EAVEKIT_TEST_DB": f"{pg}/eavekit_try_{name}"}))
     if (repo / "web/package.json").exists():
         out.append((name, "前端", ["node", "--test"], repo / "web", {}))
+        out.append((name, "认前端", ["node", str(ROOT / "tools/front.mjs"), str(repo / "web"), str(vue)], repo / "web", {}))
     return out
 
 
@@ -118,7 +119,8 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as temp:
         python = env(Path(temp) / "all", folder / "sunlatch", repos)
         alone = {n: env(Path(temp) / n, folder / "sunlatch", [folder / f"{HEAD}{n}"]) for n in ALONE if n in only}
-        jobs = [x for r in repos if (n := r.name.removeprefix(HEAD)) in only for x in ways(alone.get(n, python), r, args.pg.rstrip("/"))]
+        run("npm", "install", "--silent", "--no-audit", "--no-fund", "--prefix", temp, "vue@3")
+        jobs = [x for r in repos if (n := r.name.removeprefix(HEAD)) in only for x in ways(alone.get(n, python), r, args.pg.rstrip("/"), Path(temp))]
         jobs.sort(key=lambda x: x[0] not in ALONE)  # 这几个最慢，先跑
         with ThreadPoolExecutor(args.jobs) as pool:
             failed = list(pool.map(lambda x: test(logs, *x), jobs)).count(False)

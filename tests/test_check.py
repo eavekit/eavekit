@@ -40,13 +40,16 @@ def make(tmp_path, monkeypatch):
     made = []
 
     def plugin(name, doc=DOC, table=None, column="", top=""):
-        folder = tmp_path / name
-        folder.mkdir()
+        repo = tmp_path / f"repo_{name}"
+        folder = repo / name
+        folder.mkdir(parents=True)
+        (repo / "pyproject.toml").write_text("")
+        monkeypatch.syspath_prepend(str(repo))
         (folder / "__init__.py").write_text(PLUGIN.format(name=name, table=table or f"{name}_items", column=column, top=top), "utf-8")
         (folder / "api.py").write_text("X = 1\n")
         (folder / "inner.py").write_text("X = 1\n")
         if doc is not None:
-            (folder / "README.md").write_text(doc, "utf-8")
+            (repo / "README.md").write_text(doc, "utf-8")
         made.append(name)
         return __import__(name).P()
 
@@ -82,12 +85,29 @@ def test_docs_and_code_must_agree(make):
     assert "标题不全" in check.problems(Kit(make("c", "## 做什么\n")))[0]
 
 
-def test_readme_may_live_at_the_top_of_the_repository(make, tmp_path):
-    plugin = make("a", None)
-    (tmp_path / "README.md").write_text(full("a"), "utf-8")
-    assert check.problems(Kit(plugin)) == ["a：没有说明 README.md"]  # 旁边没有 pyproject.toml，不是它的仓库
-    (tmp_path / "pyproject.toml").write_text("")
+def test_readme_lives_at_the_top_of_the_repository(make, tmp_path):
+    plugin, repo = make("a", None), tmp_path / "repo_a"
+    (repo / "a/README.md").write_text(full("a"), "utf-8")
+    assert check.problems(Kit(plugin)) == ["a：没有说明 README.md"]  # 放在包里的不认
+    (repo / "README.md").write_text(full("a"), "utf-8")
     assert check.problems(Kit(plugin)) == []
+    (repo / "pyproject.toml").unlink()
+    assert check.problems(Kit(plugin)) == ["a：没有说明 README.md"]  # 旁边没有 pyproject.toml，不是它的仓库
+
+
+def test_events_sent_and_heard_on_different_sides(make):
+    a = make("a", full("a"), top="def f(kit, db):\n    kit.emit('a.done', db)\n    kit.after(db, 'a.later', 1)\n    kit.emit('b.done', db)\n    kit.emit(f.name, db)")
+    b = make("b", full("b"))
+    assert check.problems(Kit(a, b)) == ["a：__init__.py 替别的插件发 b.done，只能发自己名下的"]
+    a.on, b.after = {"a.done": print, "a.later": print}, {"a.done": print, "a.later": print}
+    assert [x.split("：")[1] for x in check.problems(Kit(a, b))] == [
+        "a.done 是用 kit.emit 发的，插件 b 写在 after 里，收不到，要写在 on 里", "a.later 是用 kit.after 发的，插件 a 写在 on 里，收不到，要写在 after 里",
+        "__init__.py 替别的插件发 b.done，只能发自己名下的"]
+
+
+def test_events_sent_both_ways(make):
+    a = make("a", full("a"), top="def f(kit, db):\n    kit.emit('a.done', db)\n    kit.after(db, 'a.done')")
+    assert "都发，一个事件只用一种" in check.problems(Kit(a))[0]
 
 
 def test_readme_comes_with_the_package(make, tmp_path):
@@ -141,5 +161,5 @@ def test_command_line(tmp_path):
 
 def test_bad_icon_is_found(make, tmp_path):
     plugin = make("a", full("a"))
-    (tmp_path / "a/icon.svg").write_text("<svg/>")
+    (tmp_path / "repo_a/a/icon.svg").write_text("<svg/>")
     assert "a：图标要画在 0 0 24 24 的格子里" in check.problems(Kit(plugin))

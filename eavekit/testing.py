@@ -47,6 +47,8 @@ class Me:
 class Site(Host):
     """只有一条数据库连接：一个请求占了两条就会卡住，测试里马上能发现。"""
 
+    strict = True  # 正式站点里只记日志的，这里报错
+
     def __init__(self, folder: Path, capabilities: Iterable[str] = ()) -> None:
         self.capabilities = frozenset(capabilities)
         self.folder = Path(folder)

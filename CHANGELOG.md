@@ -61,3 +61,13 @@
 - 在后台安装照插件管理 0.5.0 重写：能在后台加来源、认作者、贴链接，也写清了它守不住什么。
 
 框架 0.1.22：补上认人检查漏掉的两处。新的 FastAPI 合并接口后还会跟着原来的 `APIRouter` 变，插件后来加的接口、用 `frontend()` 放的网页，没写谁能访问也打得开。现在只合核对过的那些：用了 `frontend()` 的启动不了；合完再加的打不开，在 `start` 里加的启动时报错。插件里嵌套 `include_router` 原来在新的 FastAPI 上会被误拦，现在逐个核对。**行为变了的**：接口要在 `routers()` 里一次给全，后加的标了 `public` 也不算。只加在 `route.dependant` 上的认人不算，要写在 `dependencies` 或参数里。FastAPI 0.137.2 到 0.141.1 上不能用 WebSocket 接口，会报看不出要不要登录。没有升级步骤。
+
+框架 0.1.23：老写法不再收，启动就报错，报错里写着改成什么。协议的版本仍是 0.1，框架和插件一起换。**要改的**：
+
+- 前后端都要写 `protocol`。以前不写也能装。
+- 后端的 `requires` 换成 `depends`，写完整的项目名：`depends = ("组织/仓库 >=0.1,<0.2",)`。
+- 前端的 `menus` 换成 `blocks`，整页也是一块：`{ id: 'page', title, component, path, fits: ['page'] }`。`path` 不改，站长挪过的位置就还在。前端的 `requires` 删掉，空的也要删。`kit.menus` 没有了，站点用 `kit.arrange` 里放成 `page` 的。块上的 `old` 也没有了，每个组件都收到 `place`。
+- 交给 `createKit` 的都要先用 `definePlugin` 包起来。
+- 说明只认仓库最外层的 `README.md`。
+
+另外查得更严：地址写得太宽、接走后面插件的接口，写了 `sealed` 却没要 `vault`，保密的设置直接写进配置文件，两页同一个地址，都报错。事件登记错了边、两种发法都用，`eavekit.check` 和测试的假站点报错，正式站点记日志；`eavekit.check` 还查替别的插件发事件。`suggests` 没装或版本不对，日志里提一句。第 8 节的表和 `CAPABILITIES` 加上访客登录 `visitor`。数据库没有升级步骤。

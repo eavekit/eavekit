@@ -441,7 +441,7 @@ import { createKit, definePlugin } from 'eavekit-web'
 const shelf = definePlugin({
   name: 'shelf',
   protocol: '0.1',
-  menus: [{ path: '/shelf', title: '书架', component: {} }],
+  blocks: [{ id: 'page', title: '书架', component: {}, path: '/shelf', fits: ['page'] }],
   slots: { 'site.home': () => '今天读点什么' },
   keys: { b: { title: '找书', run: () => {} } },
   moved: { '/books': '/shelf' }

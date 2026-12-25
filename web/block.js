@@ -19,8 +19,7 @@ export const Block = {
     return () => {
       const { block, place, close } = props
       if (broken.value) return slots.broken?.({ block, place, retry })
-      // 老插件的页面不认识这两样，不给它
-      return h('div', { 'data-plugin': block.plugin, 'data-place': place }, [h(block.component, { key: turn.value, ...(!block.old && { place, close }) })])
+      return h('div', { 'data-plugin': block.plugin, 'data-place': place }, [h(block.component, { key: turn.value, place, close })])
     }
   }
 }

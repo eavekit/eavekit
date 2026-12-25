@@ -101,6 +101,8 @@ class SiteFile:
                 raise KitError(f"插件 {w.name} 没有设置 {'、'.join(lost)}")
             for s in plugin.settings:
                 if s.key in w.settings:
+                    if s.secret and w.settings[s.key]:
+                        raise KitError(f"配置文件里直接写着保密的设置 {s.key}，从文件里删掉，到后台的设置页里填")
                     try:
                         settings.clean(s, w.settings[s.key])
                     except Refuse as e:
@@ -238,7 +240,8 @@ def absent(told: Mapping[str, Any], cause: Exception) -> Plugin:
         raise cause if isinstance(cause, KitError) else KitError(f"插件 {self.name} 引用时出错：{type(cause).__name__}") from cause
 
     keep = {k: tuple(v) if isinstance(v, list) else v for k, v in told.items() if k in written.NAMES}
-    return type("Absent", (Plugin,), {**keep, "setup": setup})()
+    # 没写协议的照样补上，不然只会说没写协议，盖住真的原因
+    return type("Absent", (Plugin,), {**keep, "protocol": told.get("protocol") or "0.1", "setup": setup})()
 
 
 def _sha256(file: Path) -> str:

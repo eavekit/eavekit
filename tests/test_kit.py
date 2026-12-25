@@ -45,21 +45,30 @@ class Site(Host):
 
 
 def make(name_, **attrs) -> Plugin:
-    return type(name_.title(), (Plugin,), {"name": name_, **attrs})()
+    return type(name_.title(), (Plugin,), {"name": name_, "protocol": "0.1", **attrs})()
 
 
 def test_order_and_checks():
-    a, b = make("a", requires=["b"]), make("b")
+    a, b = make("a", project="x/a", depends=["x/b"]), make("b", project="x/b", version="0.1.0")
     assert [p.name for p in Kit(Site(), [a, b]).plugins] == ["b", "a"]
     perm = (Permission("x:view", "看"),)
-    for bad in ([a], [b, make("b")], [make("p", requires=["q"]), make("q", requires=["p"])], [make("n", needs=["machine"])],
+    circle = [make("p", project="x/p", version="0.1.0", depends=["x/q"]), make("q", project="x/q", version="0.1.0", depends=["x/p"])]
+    for bad in ([a], [b, make("b")], circle, [make("n", needs=["machine"])],
                 [make("p", permissions=perm), make("q", permissions=perm)], [Plugin()]):
         with pytest.raises(KitError):
             Kit(Site(), bad)
 
 
+def test_old_ways_are_refused():
+    with pytest.raises(KitError, match='没写 protocol，加上 protocol = "0.1"'):
+        Kit(Site(), [make("a", protocol="")])
+    with pytest.raises(KitError, match="还写着 requires.*改成 depends"):
+        Kit(Site(), [make("a", requires=("b",)), make("b")])
+
+
 def test_install_and_remove():
     class Hello(Plugin):
+        protocol = "0.1"
         name = "hello"
         slots = {"site.todo": lambda user: f"{user} 有 1 件事"}
 
@@ -87,6 +96,7 @@ def test_install_and_remove():
 
 def routes(add, site=None):
     class P(Plugin):
+        protocol = "0.1"
         name = "p"
 
         def routers(self):
@@ -128,6 +138,7 @@ def test_routes_added_after_merge_are_refused(tmp_path):
     (tmp_path / "index.html").write_text("漏了")
 
     class Late(Plugin):
+        protocol = "0.1"
         name = "late"
 
         def __init__(self, add):
@@ -274,6 +285,7 @@ def test_copy_does_not_lead_back_to_the_original():
 def test_router_defaults_survive_merge():
     """留一份的时候，写在 APIRouter 上的默认做法不能丢。"""
     class P(Plugin):
+        protocol = "0.1"
         name = "p"
 
         def routers(self):
@@ -301,6 +313,7 @@ def test_commit_then_error_is_kept():
     site.db = lambda: Depends(get)
 
     class Limit(Plugin):
+        protocol = "0.1"
         name, metadata = "limit", m
 
         def routers(self):
@@ -341,7 +354,8 @@ def test_emit_runs_in_order_and_propagates():
 
 def test_services():
     class Giver(Plugin):
-        name = "giver"
+        protocol = "0.1"
+        name, provides = "giver", ("cards",)
 
         def setup(self, kit):
             super().setup(kit)
@@ -463,7 +477,7 @@ def test_machine_must_be_checked():
 
 def test_protocol_and_names():
     ok = make("a", protocol="0.1", slots={"monitor.queue": print, "site.home": print}, on={"file.text": print}, polls=("/a/poll",))
-    assert Kit(Site(), [ok, make("old", slots={"随便": print}, polls=("/old/poll",))]).polls == ["/a/poll", "/old/poll"]
+    assert Kit(Site(), [ok, make("other", polls=("/other/poll",))]).polls == ["/a/poll", "/other/poll"]
     for bad in ({"protocol": "1.0"}, {"protocol": "0.0"}, {"protocol": "0.2"}, {"protocol": "一"}, {"protocol": "0.1", "slots": {"monitor.queues": print}},
                 {"protocol": "0.1", "on": {"file.purge": print}}, {"protocol": "0.1", "settings": (Setting("k", "没有默认值"),)},
                 {"tasks": (Task("清理", print), Task("清理", print))}):

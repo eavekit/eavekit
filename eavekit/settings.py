@@ -15,7 +15,7 @@ WHOLE = re.compile(r"[-+]?[0-9]+")
 
 def typed(default: Any, got: str) -> Any:
     """文字转成和默认值一样的类型，看不懂就抛 KeyError 或 ValueError。"""
-    if default is None or isinstance(default, str):
+    if isinstance(default, str):
         return got
     word = got.strip().lower()
     if isinstance(default, bool):
@@ -60,7 +60,7 @@ def read(s: Setting, got: Any) -> Any:
         value = WORDS[str(got).lower()]
     elif isinstance(s.default, str):
         value = str(got)
-    elif s.default is None or isinstance(got, int | float) and not isinstance(got, bool):
+    elif isinstance(got, int | float) and not isinstance(got, bool):
         value = got  # 站点给的数字不动
     else:
         raise ValueError(got)
@@ -102,10 +102,12 @@ def is_careful(s: Setting, value: Any) -> bool:
 
 
 def check(plugin: str, s: Setting) -> None:
-    """声明本身写得对不对，启动时就说。只查新加的几项，所以没写它们的老插件不受影响。"""
+    """声明本身写得对不对，启动时就说。"""
     def no(why: str) -> KitError:
         return KitError(f"插件 {plugin} 的设置 {s.key} {why}")
 
+    if not isinstance(s.default, bool | int | float | str):
+        raise no("没有写默认值，或类型不对")
     number = isinstance(s.default, int | float) and not isinstance(s.default, bool)
     if (s.least is not None or s.most is not None) and not number:
         raise no("写了 least 或 most，默认值要是数字")

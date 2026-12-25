@@ -15,6 +15,7 @@
 | `mail` | `on`、`later(db, 键, 地址, 标题, 正文, *, minutes=0, stop="")`、`cancel(db, 键)` | 往一个邮箱地址寄信，给没有账号的访客用。`later` 写进调用方的事务，过几分钟寄，同一个键已经在排的不再排；`stop` 是退订地址；`cancel` 撤掉还没寄的，返回来没来得及。`on` 说填没填好发信的设置。给站内的人用 `notify` |
 | `content` | `on`、`all(db, 文件夹)`、`read(db, 位置)`、`write(db, 文件, 改之前的版本, 说明, 哪篇="")` | 一批用文件存的内容，例如网站的文章。`read` 没有时是空，`write` 的版本对不上抛 409 的 `Refuse`，一个都不写。可以没有的：`listing(db, 文件夹)` 给 `{位置: {size, version, waiting}}`，不读内容，有它的，`write` 里内容给 `None` 就是删掉；`timed` 为真的，`write` 认得 `at`，毫秒，到时候才写。用的一方先看有没有，没有就少做这件事 |
 | `github` | `repo`、`branch`、`api`、`token()`、`call(方法, 路径, body=None)` | 读站点填好的那个仓库，别的插件不用再填一遍钥匙。`token()` 给只读的令牌，能用 `call` 就不要拿它；只能现取现用，不存、不进日志和报错、不传到网页。要用的写进 `needs` 或 `uses`，说明里写清拿来做什么。要往仓库里写，用 `content` |
+| `visitor` | `on`、`who(db, request)`、`must(db, request)`、`hold(db, 编号)`、`gone(db, 编号们)`、`mail_of(db, 编号)`、`mute(db, 编号)`、`faces(db, 编号们)`、`cards(db, 编号们)` | 公开网站上的访客登录，和后台的登录是两回事，访客进不了后台。用它的一方只存访客的编号。`on` 说开没开，`who` 没登录时是空，`must` 没登录就拒绝。都不提交。各个函数给出什么，看访客登录插件的说明 |
 | `search` | `changed`、`forget`、`find` | 内容变了告诉它，由它决定怎么建索引。见下 |
 | `search.passages` | `find(db, user, 问题, folder=None)` | 按一句问话挑出最相关的几段原文，给「拿资料回答问题」用。见下 |
 | `files.photos` | `visible(db, user, 查询)`、`show`、`path`、`set_labels`、`save_text` 等 | 网盘里的照片，给照片识别用，谁看得到和网盘一样。只有网盘提供，写法见它的 `photos.py` |
@@ -34,7 +35,7 @@
 
 ### 封着的列（试用）
 
-用 `vault.seal` 存进库的，都写进 `sealed = (("表", "列", "用途"),)`。站点从 `kit.sealed` 拿到全部，换主密钥、换版本之前，把每处密文都解一遍，解不开就停下。空的不算。用途里带着编号的，写固定的那一段，并在说明里写清怎么拼。写了 `sealed` 的插件要把 `vault` 写进 `needs`。
+用 `vault.seal` 存进库的，都写进 `sealed = (("表", "列", "用途"),)`。站点从 `kit.sealed` 拿到全部，换主密钥、换版本之前，把每处密文都解一遍，解不开就停下。空的不算。用途里带着编号的，写固定的那一段，并在说明里写清怎么拼。写了 `sealed` 的插件要把 `vault` 写进 `needs`，没写启动时报错。
 
 ### 指着任何东西（试用）
 

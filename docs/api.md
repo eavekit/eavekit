@@ -21,7 +21,6 @@ from eavekit import check, icon, testing
 | `protocol` | 用的协议版本，`"0.1"` |
 | `project` | 自己的仓库，例如 `"eavekit/eavekit-plugin-notes"` |
 | `depends`、`suggests` | 必须一起装的、装了更好的插件，写项目名加版本范围 |
-| `requires` | 必须装着的别的插件，写短名的老办法 |
 | `sealed` | 用 `vault` 封着的列，`(表, 列, 用途)` |
 | `essential` | 它起不来就不能照常开门，默认不是 |
 | `needs` | 必须有的能力，缺了启动报错 |
@@ -85,6 +84,7 @@ from eavekit import check, icon, testing
 | 名字 | 要不要写 | 作用 |
 |---|---|---|
 | `capabilities` | 有才写 | 站点有哪些能力：`machine`、`step_up`、`people`、`storage` |
+| `strict` | 不用写 | 测试的假站点是真：正式站点里只记日志的错，在那里报错 |
 | `engine()` | 必须 | 数据库 |
 | `session()` | 必须 | 接口以外用的会话 |
 | `db()` | 必须 | 接口用的会话，返回 `Depends(...)` |
@@ -212,14 +212,14 @@ from eavekit import check, icon, testing
 
 | 名字 | 作用 |
 |---|---|
-| `definePlugin({ name, protocol, requires, menus, blocks, slots, keys, moved })` | 声明插件的前端一半。`blocks` 界面上的一块和它能放的位置，`slots` 往公共位置放东西，`keys` 快捷键，`moved` 旧地址到新地址 |
+| `definePlugin({ name, protocol, blocks, slots, keys, moved })` | 声明插件的前端一半，一定要用它包起来。`blocks` 界面上的一块和它能放的位置，整页也是一块，`slots` 往公共位置放东西，`keys` 快捷键，`moved` 旧地址到新地址 |
 | `checkPlugin(plugin, { strict })` | 单独查一个插件，不对就抛错。一个个加载插件的站点先查，坏的不连累别的。`strict` 时不认识的位置也算错，给测试用 |
-| `createKit({ host, plugins, strict })` | 核对重名、版本和依赖，给出 `names`、`has(name)`、`menus`、`slot(name)`、`keys`、`moved`、`blocks`、`arrange(now)` |
+| `createKit({ host, plugins, strict })` | 核对重名、版本和页面的地址，给出 `names`、`has(name)`、`slot(name)`、`keys`、`moved`、`blocks`、`arrange(now)` |
 | `arrange(blocks, { places, moves, broken, fixed, can, on })` | 算出每一块现在放在哪、为什么，返回 `[{ block, places, why, forced, failed, wanted }]`，已经排好先后。平时用 `kit.arrange`，不用再给 `can` |
 | `PLACES` | 公用的位置和给人看的名字 |
 | `PROTOCOL` | 协议版本，`[0, 1]` |
 
-菜单每项要有 `path`、`title`、`component`，其余字段原样交给站点。
+每一块要有 `id`、`title`、`component`、`fits`，其余字段原样交给站点。
 
 站点的 `host` 除了 `api` 和 `can`，还可以给插件的小块用：`go(path)` 打开一页，`say(text)` 闪一条提示，`saveSetting(key, value)` 存一项设置，`changed(prefix)` 这个开头的地址存成功过几次。都不是必须的，写法见[协议第 10 节](../protocol/web.md#放在界面的哪里试用)。
 

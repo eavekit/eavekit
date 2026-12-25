@@ -68,6 +68,7 @@ class Host:
     #   people   按编号查人、按权限找人，见 people()、who_can()、person()
     #   storage  给插件一个放文件的目录，见 data_dir()
     capabilities: frozenset[str] = frozenset()
+    strict = False  # 测试的假站点是真：正式站点里只记日志的错，在那里报错
 
     def engine(self) -> Engine:
         raise NotImplementedError

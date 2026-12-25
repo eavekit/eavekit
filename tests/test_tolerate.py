@@ -82,7 +82,7 @@ def test_those_that_need_it_stay_down_too(host, how):
     ran = []
     mail = make("mail", ("mail",), project=MAIL, **{how: boom})
     plugins = [
-        make("a", needs=("mail",), tasks=(Task("甲", lambda db: ran.append("a")),)), make("b", depends=(MAIL,)), make("c", requires=("b",)),
+        make("a", needs=("mail",), tasks=(Task("甲", lambda db: ran.append("a")),)), make("b", project="x/b", depends=(MAIL,)), make("c", depends=("x/b",)),
         make("maybe", uses=("mail",), tasks=(Task("乙", lambda db: ran.append("maybe")),)), mail,
     ]
     kit = Kit(host, plugins, tolerate=True)
@@ -301,11 +301,13 @@ def test_plugin_naming_someone_else_does_not_hide_the_error(host):
 
 def test_sealed_columns_are_listed_and_checked(host):
     meta, _ = table("s", Column("secret", Integer))
-    kit = Kit(host, [make("s", metadata=meta, sealed=(("s_items", "secret", "s.secret"),)), make("x")])
+    kit = Kit(host, [make("s", metadata=meta, needs=("vault",), sealed=(("s_items", "secret", "s.secret"),)), make("x")], provide={"vault": object()})
     assert kit.sealed == [("s_items", "secret", "s.secret")]
     for wrong in (("s_items", "nope", "x"), ("nope", "secret", "x")):
         with pytest.raises(KitError, match="它没有这一列"):
             Kit(host, [make("s", metadata=meta, sealed=(wrong,))])
+    with pytest.raises(KitError, match="needs 里却没有 vault"):
+        Kit(host, [make("s", metadata=meta, sealed=(("s_items", "secret", "s.secret"),))])
 
 
 def test_start_errors_are_not_quoted(tmp_path):

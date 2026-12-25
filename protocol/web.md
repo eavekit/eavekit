@@ -8,15 +8,15 @@
 
 - 插件只给逻辑，不带样式，只依赖 Vue 3.5 以上。页面由站点写。
 - 框架的前端包叫 `eavekit-web`，插件的叫 `eavekit-短名-web`，短名里的下划线换成横线。
-- 插件用 `definePlugin({ name, protocol, requires, menus })` 声明，`name` 和后端一致。
-- 站点用 `createKit({ host, plugins })` 接起来，核对重名、版本和 `requires`。两样写在一个对象里。
-- 每个菜单项要有 `path`、`title`、`component`，其余字段原样交给站点。分组和先后由站点定。`kit.menus` 是全部的，不按权限挑，站点自己挑。
+- 插件用 `definePlugin({ name, protocol, blocks })` 声明，`name` 和后端一致。依赖只写在后端。
+- 站点用 `createKit({ host, plugins })` 接起来，核对重名、版本和页面的地址。两样写在一个对象里。
+- 界面上的每一样都是 `blocks` 里的一块，整页也是，写法见[放在界面的哪里](#放在界面的哪里试用)。两页同一个地址，启动时报错。进菜单的是放成 `page` 的，分组由站点定。
 
 <!-- 片段 -->
 ```js
 import { createKit, definePlugin } from 'eavekit-web'
 
-const notes = definePlugin({ name: 'notes', protocol: '0.1', menus: [{ path: '/notes', title: '便签', component: Page }] })
+const notes = definePlugin({ name: 'notes', protocol: '0.1', blocks: [{ id: 'page', title: '便签', component: Page, path: '/notes', fits: ['page'] }] })
 const kit = createKit({ host: { api, can }, plugins: [notes] })
 ```
 
@@ -76,7 +76,7 @@ const blocks = [{
 - **组件**收到 `place`，知道自己在哪；在弹窗和收起来的侧边栏里还收到 `close`，做完了叫它。宽窄用容器查询，不看窗口多宽。
 - **弹窗**由站点出：Esc 能关，关掉后焦点回到打开它的按钮，手机上不超出屏幕。
 - **样子**照下面「现成页面和样式」的规矩，只用那些变量。
-- **老插件**只写 `menus` 的，每一页当成只适配了 `page` 的一块，照常用。已有的页面想多几个位置，在 `blocks` 里写同一个 `path`，不会出现两次，站长以前挪过的也还在，没换新框架的站点照样看得到菜单。
+- **一页想多几个位置**，在同一块的 `fits` 里加，不另写一块。`path` 不改，站长挪过的位置就还在。
 - **请站点帮忙**：小块常要去整页、说一声、改设置。站点在 `host` 里给下面几样，都可以不给，插件用之前先看有没有，没有就不显示那个按钮：
   - `host.go(path)` 打开自己菜单里的一页，`path` 和菜单写的一样。
   - `host.say(text)` 闪一条提示。没有时在自己那一块里说。

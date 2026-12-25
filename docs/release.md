@@ -53,7 +53,7 @@ git push origin v0.2.0
 每个插件平时只和自己 `vendor/` 里的框架一起测，站点上装的常常更新。所以框架打标签以前，在框架仓库里跑这三条：
 
 ```bash
-python tools/together.py --pg postgresql+psycopg://postgres@127.0.0.1:5432   # 全部插件的测试，都用这里的框架跑一遍
+python tools/together.py --pg postgresql+psycopg://postgres@127.0.0.1:5432   # 全部插件的测试，都用这里的框架跑一遍，前端也交给这里的 createKit 认一遍
 python tools/official.py                                                     # 官方名单换成最新发出来的版本
 python tools/official.py --try                                               # 名单里的下载下来，装在一起试
 ```

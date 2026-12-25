@@ -104,11 +104,10 @@ class Plugin:
     about: str = ""  # 一两句简介，给人看。不写就用安装包的 description
     tags: Sequence[str] = ()  # 给人看的标签，例如 ("安全", "通知")，最多五个
     version: str = ""  # 插件自己的版本，例如 "1.2.0"
-    protocol: str = ""  # 最少要哪一版插件协议，例如 "0.1"。不写的按旧写法对待，以后不再接受
+    protocol: str = ""  # 最少要哪一版插件协议，例如 "0.1"，必须写
     project: str = ""  # 自己的仓库，例如 "eavekit/eavekit-plugin-notes"，别的插件靠它认出你
     depends: Sequence[str] = ()  # 必须一起装的插件，写项目名加版本范围："eavekit/eavekit-plugin-mail >=0.2,<0.3"
     suggests: Sequence[str] = ()  # 装了更好的，写法一样，没装只提醒
-    requires: Sequence[str] = ()  # 依赖的其他插件，写短名的老办法，新插件用 depends
     needs: Sequence[str] = ()  # 必须有的能力，站点给的见 Host.capabilities，别的插件给的见它的 provides
     uses: Sequence[str] = ()  # 有就用的能力，没有也能跑。用时现取 kit.service()，不要在 setup 里存下来
     provides: Sequence[str] = ()  # 给别人用的能力，在 setup 里 kit.provide()

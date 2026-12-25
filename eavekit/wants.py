@@ -51,6 +51,25 @@ def of(p: Plugin, what: str) -> list[Want]:
         raise KitError(f"插件 {p.name} 的 {what} 不对：{e}", p.name) from None
 
 
+def lacking(p: Plugin, plugins: Iterable[Plugin], replace: Mapping[str, str]) -> list[str]:
+    """它写在 suggests 里的，哪些没装、哪些版本不对，说给人看。顶替来的不核对版本。"""
+    by, out = {x.project: x for x in plugins if x.project}, []
+    for want in of(p, "suggests"):
+        instead = replace.get(want.project, want.project)
+        if instead == SITE:
+            continue
+        if instead not in by:
+            out.append(f"{instead} 没有装")
+        elif instead == want.project:
+            try:
+                fits = want.allows(by[instead].version)
+            except ValueError:
+                fits = False
+            if not fits:
+                out.append(f"要 {want}，装着的是 {by[instead].version or '没写版本的'}")
+    return out
+
+
 def check(plugins: Iterable[Plugin], replace: Mapping[str, str], forced: Collection[str] = (), waived: set[str] | None = None) -> dict[str, list[str]]:
     """核对装着的对不对得上，返回 {插件名: 它依赖的插件名}。forced 里的放过版本范围，真放过了就记进 waived。
 
