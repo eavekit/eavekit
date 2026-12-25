@@ -1,5 +1,6 @@
 """插件之间：能力、提交后的事件、业务上做不成。设置 EAVEKIT_TEST_DB 可以换成 PostgreSQL 的空库来测。"""
 
+import contextvars
 import os
 import threading
 
@@ -283,3 +284,95 @@ def test_refuse_reaches_the_page_and_can_be_caught(site):
     assert c.post("/approve").json() == {"state": "文件已经不在了"}
     with site.session() as db:
         assert db.scalar(select(func.count()).select_from(rows)) == 0
+
+
+# ---------------------------------------------------------------- 审阅时发现的
+
+
+def test_the_site_can_stand_in_for_a_plugin(site):
+    """功能还没拆成插件时，由站点先提供同样的能力。"""
+    kit = Kit(site, [make("user", needs=("approval",))], provide={"approval": 7})
+    assert kit.service("approval") == 7 and kit.has("approval")
+    with pytest.raises(KitError, match="站点和插件"):
+        Kit(site, [giver("a", "approval")], provide={"approval": 7})
+
+
+def test_some_abilities_and_names_belong_to_the_site(site):
+    with pytest.raises(KitError, match="只能由站点提供"):
+        Kit(site, [giver("a", "step_up")])
+    with pytest.raises(KitError, match="不能叫 site"):
+        Kit(site, [make("site")])
+
+
+def test_an_empty_looking_ability_is_still_there(site):
+    assert Kit(site, [giver("a", "notify", [])]).service("notify") == []
+
+
+def test_unused_uses_are_logged(site, caplog):
+    caplog.set_level("INFO")
+    Kit(site, [make("a", uses=("notifi",))])
+    assert "notifi" in caplog.text
+
+
+def test_same_thing_once_per_commit(site, heard):
+    kit, got = heard
+    with site.session() as db:
+        with pytest.raises(Refuse):
+            with db.begin_nested():
+                kit.after(db, "ear.heard", 1, wait=True)
+                raise Refuse("撤回")
+        for n in (1, 1, True, 2, 1):  # 1 和 True 不是一回事
+            kit.after(db, "ear.heard", n, wait=True)
+        db.commit()
+        assert got == [(1,), (True,), (2,)]
+        kit.after(db, "ear.heard", 1, wait=True)
+        db.commit()
+    assert len(got) == 4
+
+
+def test_stop_finishes_everything_first(site, caplog):
+    """做的过程中又登记的也要做完；听的插件那时还没停。"""
+    order = []
+
+    class Ear(Plugin):
+        name, protocol, after = "ear", "0.1", {"ear.first": "first", "ear.second": "second"}
+
+        def first(self, db):
+            order.append("一")
+            self.kit.after(db, "ear.second")
+            db.commit()
+
+        def second(self, db):
+            order.append("二")
+
+        def stop(self):
+            order.append("停")
+
+    kit = Kit(site, [Ear()])
+    with site.session() as db:
+        kit.after(db, "ear.first")
+        db.commit()
+    kit.stop()
+    assert order == ["一", "二", "停"]
+    with site.session() as db:
+        kit.after(db, "ear.first")
+        db.commit()
+    assert order == ["一", "二", "停"] and "没有做" in caplog.text
+    kit.start()
+    with site.session() as db:
+        kit.after(db, "ear.second")
+        db.commit()
+    kit.stop()
+    assert order[3:] == ["二", "停"]
+
+
+def test_after_knows_who_started_it(site):
+    who, got = contextvars.ContextVar("who", default="没有人"), []
+    kit = Kit(site, [make("ear", after={"ear.heard": lambda db: got.append(who.get())})])
+    token = who.set("小明")
+    with site.session() as db:
+        kit.after(db, "ear.heard")
+        db.commit()
+    who.reset(token)
+    kit.stop()
+    assert got == ["小明"]

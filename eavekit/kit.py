@@ -1,11 +1,12 @@
 """把宿主和插件接在一起：检查依赖、合并接口、建表、迁移、定时任务、启停。"""
 
+import contextvars
 import logging
 import math
 import threading
 import time
-from collections.abc import Iterable
-from concurrent.futures import Future, ThreadPoolExecutor
+from collections.abc import Iterable, Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from typing import Any
 
@@ -173,20 +174,24 @@ def _ordered(plugins: Iterable[Plugin]) -> list[Plugin]:
 
 
 class Kit:
-    def __init__(self, host: Host, plugins: Iterable[Plugin] = ()) -> None:
+    def __init__(self, host: Host, plugins: Iterable[Plugin] = (), provide: Mapping[str, Any] | None = None) -> None:
+        """provide 是站点自己给的能力。功能还没拆成插件时先由站点顶着，拆完换成插件，用的一方不用改。"""
         self.host: Any = _Tracked(host)
         self.public_routes: list[tuple[str, str, str]] = []  # 接口合并后才有：(方法, 地址, 为什么公开)
         self.plugins = _ordered(plugins)
-        self._services: dict[str, Any] = {}
+        self._services: dict[str, Any] = dict(provide or {})
         self._worker: ThreadPoolExecutor | None = None
         self._worker_lock = threading.Lock()
+        self._waiting = 0  # 提交后的事，还有几件没做完
+        self._closed = False
         self._ran: dict[str, float] = {}
         seen: dict[str, str] = {}
         given = {what for p in self.plugins for what in p.provides}
-        if both := given & set(host.capabilities):
+        here = set(host.capabilities) | set(self._services)
+        if both := given & here:
             raise KitError(f"{'、'.join(sorted(both))} 站点和插件都提供了，去掉一边")
         for p in self.plugins:
-            if lack := [n for n in p.needs if n not in host.capabilities and n not in given]:
+            if lack := [n for n in p.needs if n not in here and n not in given]:
                 raise KitError(f"插件 {p.name} 要用 {'、'.join(lack)}，这个站点没有提供，也没有插件提供")
             names = [("权限", x.key) for x in p.permissions] + [("设置", x.key) for x in p.settings]
             names += [("定时任务", x.name) for x in p.tasks]
@@ -198,6 +203,8 @@ class Kit:
             if len({x.name for x in p.tasks}) != len(p.tasks):
                 raise KitError(f"插件 {p.name} 有两个定时任务重名")
             protocol.check(p)
+            if nobody := [n for n in p.uses if n not in here and n not in given]:
+                log.info("插件 %s 有就用的 %s 没有人提供，对应的功能不会有", p.name, "、".join(nobody))
         if old := [p.name for p in self.plugins if not p.protocol]:
             log.warning("插件 %s 没写协议版本，按旧写法对待", "、".join(old))
         self.host.declared = {x.key: x for x in self.settings}
@@ -274,7 +281,7 @@ class Kit:
         """别的插件提供的能力，没装就是 None，用的一方自己决定没有时怎么办。通知是例外，没装时给一个什么也不做的。
 
         用时现取，不要存下来。被调用的一方不提交，由接口或定时任务提交。"""
-        return self._services.get(name) or _STAND_INS.get(name)
+        return self._services[name] if name in self._services else _STAND_INS.get(name)
 
     def has(self, name: str) -> bool:
         """这种能力装没装，站点给的也算。"""
@@ -304,6 +311,7 @@ class Kit:
 
         每个听的函数收到新开的会话，自己提交；出错只记日志，不影响别的。参数只能是数字、文字、布尔和空，不能是表对象。
         默认另找时间做，不拖慢这次回应。wait=True 在提交那一刻做完再往下走，用于「说撤下了就要真的撤下」。
+        同一次提交里，同样的事件和参数只做一次。
         进程中途退出，没做的就丢了。不能丢的，在自己的表里记下还没做，由定时任务补。"""
         protocol.known("提交后的事件", protocol.AFTER, event, [p.name for p in self.plugins])
         if bad := [a for a in args if a is not None and not isinstance(a, bool | int | float | str)]:
@@ -318,17 +326,34 @@ class Kit:
                     except Exception:  # noqa: BLE001
                         log.exception("插件 %s 处理 %s 出错", p.name, event)
 
-        _after.later(db, tell if wait else lambda: self._later(tell))
+        around = contextvars.copy_context()  # 换了线程也知道是谁、哪个请求引起的
+        _after.later(db, (event, wait, *((type(a), a) for a in args)), tell if wait else lambda: self._later(lambda: around.run(tell)))
 
-    def _later(self, run: Any) -> Future:
+    def _later(self, run: Any) -> None:
+        def one() -> None:
+            try:
+                run()
+            finally:
+                with self._worker_lock:
+                    self._waiting -= 1
+
         with self._worker_lock:
+            if self._closed:
+                log.warning("服务正在关闭，提交后的一件事没有做")
+                return
             if self._worker is None:
                 self._worker = ThreadPoolExecutor(1, thread_name_prefix="eavekit-after")  # 一个线程，保住先后
-            return self._worker.submit(run)
+            self._waiting += 1
+            self._worker.submit(one)
 
     def settle(self) -> None:
-        """等提交后的事都做完，给测试用。"""
-        self._later(lambda: None).result()
+        """等提交后的事都做完，包括做的过程中又冒出来的。关闭时用，测试里也用。"""
+        while True:
+            with self._worker_lock:
+                worker, waiting = self._worker, self._waiting
+            if worker is None or not waiting:
+                return
+            worker.submit(lambda: None).result()
 
     # ---------------- 表和迁移 ----------------
 
@@ -390,17 +415,20 @@ class Kit:
     # ---------------- 运行 ----------------
 
     def start(self) -> None:
+        self._closed = False
         for p in self.plugins:
             p.start()
 
     def stop(self) -> None:
+        self.settle()  # 先做完再停，听的一方还开着
         for p in reversed(self.plugins):
             try:
                 p.stop()
             except Exception:  # noqa: BLE001
                 log.exception("插件 %s 停止时出错", p.name)
+        self.settle()  # 停的时候又冒出来的
         with self._worker_lock:
-            worker, self._worker = self._worker, None
+            worker, self._worker, self._closed = self._worker, None, True
         if worker:
             worker.shutdown(wait=True)
 

@@ -14,6 +14,7 @@ import sys
 from contextlib import contextmanager
 from pathlib import Path
 
+ICON = re.compile(r"<(script|style|image|foreignObject)|\son\w+=|\s(id|class|href|xlink:href)=|url\(|#[0-9a-fA-F]{3,8}\b|rgb|hsl", re.I)
 HEADINGS = ["做什么", "安装和开关", "依赖", "设置", "权限", "接口", "数据表", "停用和移除", "升级记录"]
 CODE = re.compile(r"`([^`]+)`")
 
@@ -102,6 +103,15 @@ def problems(kit, api: dict[str, list[str]] | None = None) -> list[str]:
         if version and not re.search(rf"^### +{re.escape(version)}\b", parts["升级记录"], re.M):
             say(f"升级记录里没有 {version} 这一版")
     return out
+
+
+def icon_problems(file: Path) -> list[str]:
+    """图标合不合要求，见协议第 11 节。放进插件的测试里：assert check.icon_problems(ROOT / "web/icon.svg") == []"""
+    if not file.is_file():
+        return ["没有图标"]
+    text = file.read_text("utf-8")
+    return [why for bad, why in ((len(text.encode()) > 4096, "图标超过 4 KB"), ('viewBox="0 0 24 24"' not in text, "要画在 24×24 的格子里"),
+                                 ("currentColor" not in text, "颜色要用 currentColor"), (ICON.search(text), "图标里有脚本、样式、编号、外部引用或写死的颜色")) if bad]
 
 
 @contextmanager

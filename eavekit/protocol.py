@@ -9,6 +9,7 @@ PROTOCOL = (0, 1)  # 0.x 还没稳定，小版本不同就当不兼容；1.0 起
 SLOTS = frozenset({"approvals.pending", "approvals.mine", "approvals.history", "project.tab", "monitor.queue"})
 EVENTS = frozenset({"file.text", "file.replaced", "file.derived", "file.purged"})
 AFTER: frozenset[str] = frozenset()  # 提交以后才发的事件，还没有公用的
+HOST_ONLY = frozenset({"machine", "step_up", "people", "storage"})  # 直接用 host 上的函数，插件还不能替站点提供
 SITE = "site."  # 只在一个站点里用的位置和事件以它开头，不核对
 
 
@@ -20,6 +21,10 @@ def known(kind: str, names: frozenset[str], name: str, own: Collection[str] = ()
 
 def check(p: Plugin) -> None:
     """版本对不上、位置或事件的名字写错，装上时就报错。没写版本的是旧插件，不查。"""
+    if f"{p.name}." == SITE:
+        raise KitError("插件不能叫 site，以它开头的名字是留给站点自己的")
+    if both := sorted(HOST_ONLY & set(p.provides)):
+        raise KitError(f"插件 {p.name} 不能提供 {'、'.join(both)}，这几样只能由站点提供")
     if not p.protocol:
         return
     try:
