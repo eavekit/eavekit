@@ -1,82 +1,244 @@
 # 站点怎么接
 
-已经有后台的站点不用重来，填几个函数就能装插件。
+已经有后台的站点不用重来，填几个函数，插件就能住进来。
 
-## 1. 写一个 Host
+下面从头接一个有两个人的站点：掌柜什么都能做，伙计只能看。每段都能跑，拼起来就是一个完整的站点。只有自己用的，照抄 [`examples/mysite.py`](../examples/mysite.py) 更省事。
 
-```python
-class Site(Host):
-    capabilities = frozenset({"step_up"})   # 站点有的能力，没有就不写
+## 1. 先把包拿进来
 
-    def engine(self): ...
-    def session(self): ...                   # 接口以外用
-    def db(self): return Depends(...)        # 接口用，不替插件提交
-    def user(self, *perms): return Depends(...)
-    def can(self, user, perm): ...
-    def setting(self, key, default=None): ... # 从内存读
+从插件仓库的 Releases 下载安装包，和框架的一起放进站点的 `vendor/`，核对哈希再装：
+
+```bash
+cd vendor && sha256sum -c SHA256SUMS && cd ..
+pip install vendor/*.whl
 ```
 
-- `db()` 和 `user()` 里面要用**同一个**取会话的依赖，不然一个请求会占两个连接。
-- 没有用户表的站点，`user()` 固定返回一个 `id = 1` 的对象。
-- 设置在启动时读进内存，改的时候等提交成功再更新内存里的那份。
-- 有反向代理的，要改写 `client_ip`，不然所有人看起来都是同一个地址。
+几个仓库都有 `SHA256SUMS`，把里面的行合到一个文件里。整个 `vendor/` 提交进站点仓库，服务器上就不用另外的账号。这些包还不在公开的软件源上，不要写 `pip install eavekit-notes`，免得装到同名的包。
 
-每个函数的要求见[协议第 9 节](../PROTOCOL.md)。
-
-## 2. 列出插件
+## 2. 写一个 Host
 
 ```python
-kit = Kit(Site(), [Notes(), Search(...)])
+import logging
+import threading
+from contextlib import asynccontextmanager
+
+from fastapi import Body, Depends, FastAPI, Header, HTTPException
+from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine, insert, select
+from sqlalchemy.orm import Session
+
+from eavekit import Host, Kit
+
+log = logging.getLogger(__name__)
+engine = create_engine("sqlite:///shop.db")
+mine = MetaData()
+accounts = Table("accounts", mine, Column("id", Integer, primary_key=True), Column("key", String(40), unique=True),
+                 Column("perms", String(200), nullable=False, server_default=""))
+stored = Table("site_settings", mine, Column("key", String(80), primary_key=True), Column("value", String(400)))
+settings: dict[str, str] = {}
+
+
+def one_db():
+    with Session(engine) as db:
+        yield db
+
+
+def one_user(x_key: str = Header(""), db: Session = Depends(one_db)):
+    me = db.execute(select(accounts).where(accounts.c.key == x_key)).one_or_none()
+    if me is None:
+        raise HTTPException(401, "请先登录")
+    return me
+
+
+class Shop(Host):
+    def engine(self):
+        return engine
+
+    def session(self):
+        return Session(engine)
+
+    def db(self):
+        return Depends(one_db)
+
+    def user(self, *perms):
+        def allowed(me=Depends(one_user)):
+            if not all(self.can(me, p) for p in perms):
+                raise HTTPException(403, "这个你不能做")
+            return me
+
+        return Depends(allowed)
+
+    def can(self, user, perm):
+        return user.perms == "*" or perm in user.perms.split()
+
+    def setting(self, key, default=None):
+        return settings.get(key, default)
 ```
 
-一个文件只放这份清单，加插件、去插件都只改这里。
+真的站点把 `one_user` 换成自己的登录，请求头里放一个口令只是为了好懂。
 
-## 3. 建表
+- `db()` 和 `user()` 要用**同一个**取会话的函数，这里都是 `one_db`。不然一个请求占两个连接，人一多就互相等。
+- `user()` 给出的对象要有 `id`，是不会变的整数。其余的插件不碰，原样传回 `can`。
+- `setting()` 只读内存。它随时会被调，不能在里面连数据库。
+- 前面有反向代理的，改写 `client_ip`，不然所有人看起来都从同一个地址来。
 
-二选一：
+别的函数都有默认做法，用到再写，见[速查](api.md#host)。
 
-- **启动时做**：`kit.prepare()`。简单，要求平时的数据库账号能建表。
-- **命令行做**：用能建表的账号跑 `kit.prepare(engine=...)`，服务启动时只调 `kit.check()`。平时的账号权限更小，更稳妥。
-
-同一时间只让一个进程做。
-
-## 4. 合接口、开定时
+## 3. 列出插件
 
 ```python
+from notes import Notes
+
+kit = Kit(Shop(), [Notes()])
+```
+
+一个文件只放这份清单，请谁进来、送谁走，都只改这里。例子里的便签来自 [`examples/notes.py`](../examples/notes.py)，真的站点写 `from eavekit_notes import Notes`。
+
+## 4. 建表
+
+```python
+mine.create_all(engine)
+kit.prepare()
+```
+
+`kit.prepare()` 建表、补列、做升级步骤，做过的不再做。同一时间只让一个进程跑。
+
+想让平时的数据库账号没有建表的权限，就在命令行里用另一个账号跑 `kit.prepare(engine=...)`，服务启动时只调 `kit.check()`。它只看不改，差什么就报错列出来。
+
+## 5. 接口和定时
+
+```python
+def clock(done):
+    while not done.wait(60):
+        try:
+            with Session(engine) as db:
+                kit.run_tasks(db)
+        except Exception:
+            log.exception("这一轮定时没有跑成")
+
+
+@asynccontextmanager
+async def life(_):
+    kit.start()
+    done = threading.Event()
+    ticking = threading.Thread(target=clock, args=(done,), daemon=True)
+    ticking.start()
+    try:
+        yield
+    finally:
+        done.set()
+        ticking.join(timeout=30)
+        kit.stop()
+
+
+app = FastAPI(lifespan=life)
 app.include_router(kit.router(), prefix="/admin/api")
-kit.start()                 # 关闭时 kit.stop()
-kit.run_tasks(db)           # 站点自己的循环里，每分钟一次
 ```
 
-合完以后，用 `kit.polls` 和 `kit.large_bodies` 调整日志和请求大小的限制，把 `kit.public_routes` 打出来看一遍：公开的都应该公开吗？
+`clock` 里的 `try` 不能省。数据库断一下，线程就没了，以后都不跑，页面上还看不出来。
 
-## 5. 接前端
+现在只保证一个进程时是对的。开几个进程，定时任务会各跑一遍。
+
+## 6. 设置页和权限页
+
+不用自己抄一份清单，插件都报上来了：
+
+```python
+SECRET = {"mail_password", "publish_key"}
+
+
+def shown(key):
+    value = kit.host.setting(key)
+    return ("已填" if value else "没填") if key in SECRET else value
+
+
+@app.get("/admin/settings")
+def all_settings(me=kit.host.user("site:settings")):
+    return [{"key": s.key, "name": s.name, "help": s.help, "value": shown(s.key)} for s in kit.settings]
+
+
+@app.post("/admin/settings/{key}")
+def save(key: str, value: str = Body(embed=True), me=kit.host.user("site:settings"), db: Session = Depends(one_db)):
+    if key not in {s.key for s in kit.settings}:
+        raise HTTPException(404, "没有这个设置")
+    if db.execute(stored.update().where(stored.c.key == key).values(value=value)).rowcount == 0:
+        db.execute(insert(stored).values(key=key, value=value))
+    db.commit()
+    settings[key] = value
+    return {"ok": True}
+
+
+with Session(engine) as db:
+    settings.update({r.key: r.value for r in db.execute(select(stored))})
+```
+
+- 新的值放在请求体里，不放网址里。网址会进访问日志。
+- 密码和钥匙只说填没填，不把内容还给页面。`SECRET` 里写上你装的插件有哪些。
+- 先提交，再改内存里的那份。存成文字没关系，框架会照插件声明的默认值转成数字或开关。
+
+权限页同样读 `kit.permissions`。
+
+## 7. 开门
+
+```python
+from fastapi.testclient import TestClient
+
+with Session(engine) as db:
+    db.execute(insert(accounts), [{"key": "boss", "perms": "*"}, {"key": "helper", "perms": ""}])
+    db.commit()
+
+with TestClient(app) as web:
+    boss, helper = {"x-key": "boss"}, {"x-key": "helper"}
+    url, note = "/admin/api/notes", {"text": "hello"}
+    assert web.post(url, json=note).status_code == 401
+    assert web.post(url, json=note, headers=helper).status_code == 403
+    assert web.post(url, json=note, headers=boss).json() == {"ok": True}
+
+    assert web.get("/admin/settings", headers=helper).status_code == 403
+    assert web.post("/admin/settings/notes_max", json={"value": "2"}, headers=boss).json() == {"ok": True}
+    assert web.get("/admin/settings", headers=boss).json()[0]["value"] == 2
+    assert web.post(url, json=note, headers=boss).json() == {"ok": False}
+```
+
+便签原来有一条，写了一条，最多两条，第三条就写不进去了。设置改完马上生效，不用重启。
+
+## 8. 前端
 
 ```js
+import { createKit } from 'eavekit-web'
+import { notesPlugin } from 'eavekit-notes-web'
+
 export const kit = createKit({
   host: { api, can },
   plugins: [notesPlugin({ menus: [{ path: '/notes', title: '便签', component: () => import('./views/Notes.vue') }] })]
 })
 ```
 
-把 `kit.menus` 交给站点的路由和侧栏。页面自己写，用自己的样式。
+把 `kit.menus` 交给站点的路由和侧栏。页面自己写，用自己的样式。`api` 和 `can` 要做到什么，见[协议第 10 节](../PROTOCOL.md#10-前端已定)。
 
-## 6. 和自己的升级工具一起用
+插件的图标嵌进页面之前，用 `eavekit.icon.of(插件)` 取，它会按白名单过滤一遍。
+
+## 和自己的升级工具一起用
 
 每张表只归一边管。用 Alembic 的，让它跳过插件的表，不然自动比对会生成删表的语句：
 
 ```python
 skip = set(kit.tables)
 
+
 def include_name(name, type_, parent_names):
     return not (type_ == "table" and name in skip)
+
+
+assert not include_name("notes_items", "table", {}) and include_name("accounts", "table", {})
 ```
 
 卸掉的插件，表还在，要继续写在 `skip` 里。
 
-## 接好以后查一遍
+## 搬进来以后走一圈
 
-- 没登录调一遍所有接口，除了公开的都应该是 401。
+- 没登录调一遍所有接口，除了公开的都是 401。
+- 打出 `kit.public_routes` 看一遍，公开的都该公开吗？
+- 用 `kit.polls` 和 `kit.large_bodies` 调整日志和请求大小的限制。
 - 把每个插件单独去掉，都能启动。
 - 只给一个数据库连接，把页面点一遍，没有卡住的。
 - 从备份恢复一次，插件的数据也在。

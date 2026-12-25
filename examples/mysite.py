@@ -1,13 +1,16 @@
 """最小的站点，插件从安装包来。不知道有哪些插件，只看环境变量里的清单。
 
-pip install --find-links vendor eavekit-notes uvicorn
+pip install vendor/*.whl uvicorn
 EAVE_PLUGINS=eavekit_notes:Notes uvicorn mysite:app
 
 登录是假的：请求头 x-key 写 owner 就算站长。真的站点见 docs/connect-a-site.md。
 """
 
 import importlib
+import logging
 import os
+import threading
+from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from sqlalchemy import create_engine
@@ -15,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from eavekit import Host, Kit
 
+log = logging.getLogger(__name__)
 engine = create_engine(os.environ.get("EAVE_DB", "sqlite:///site.db"))
 
 
@@ -54,6 +58,31 @@ def load(line: str):
 
 
 kit = Kit(Site(), [load(x) for x in os.environ.get("EAVE_PLUGINS", "").split(",") if x.strip()])
-kit.prepare()
-app = FastAPI()
+
+
+def clock(done: threading.Event):
+    while not done.wait(60):
+        try:
+            with Site().session() as db:
+                kit.run_tasks(db)
+        except Exception:  # 一次出错不能把线程带走，不然以后都不跑了
+            log.exception("这一轮定时没有跑成")
+
+
+@asynccontextmanager
+async def life(_):
+    kit.prepare()
+    kit.start()
+    done = threading.Event()
+    ticking = threading.Thread(target=clock, args=(done,), daemon=True)
+    ticking.start()
+    try:
+        yield
+    finally:
+        done.set()
+        ticking.join(timeout=30)
+        kit.stop()
+
+
+app = FastAPI(lifespan=life)
 app.include_router(kit.router(), prefix="/api")

@@ -3,7 +3,7 @@
 装好 eavekit、fastapi、sqlalchemy、uvicorn 后，在这个文件夹里运行：uvicorn notes:app
 然后打开 http://127.0.0.1:8000/docs 试。
 """
-from fastapi import APIRouter, Depends, FastAPI
+from fastapi import APIRouter, Body, Depends, FastAPI
 from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine, delete, func, insert, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
@@ -45,7 +45,7 @@ class Notes(Plugin):
             return {"count": db.scalar(select(func.count()).select_from(notes))}
 
         @api.post("")
-        def add(text: str, user=host.user("notes:edit"), db: Session = host.db()):
+        def add(text: str = Body(embed=True), user=host.user("notes:edit"), db: Session = host.db()):
             if db.scalar(select(func.count()).select_from(notes)) >= host.setting("notes_max"):
                 return {"ok": False}
             db.execute(insert(notes).values(owner=user.id, text=text))

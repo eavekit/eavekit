@@ -82,6 +82,23 @@ def test_docs_and_code_must_agree(make):
     assert "标题不全" in check.problems(Kit(make("c", "## 做什么\n")))[0]
 
 
+def test_readme_may_live_at_the_top_of_the_repository(make, tmp_path):
+    plugin = make("a", None)
+    (tmp_path / "README.md").write_text(full("a"), "utf-8")
+    assert check.problems(Kit(plugin)) == ["a：没有说明 README.md"]  # 旁边没有 pyproject.toml，不是它的仓库
+    (tmp_path / "pyproject.toml").write_text("")
+    assert check.problems(Kit(plugin)) == []
+
+
+def test_readme_comes_with_the_package(make, tmp_path):
+    plugin = make("a", None)
+    info = tmp_path / "eavekit_a-0.2.0.dist-info"
+    info.mkdir()
+    (info / "METADATA").write_text(f"Metadata-Version: 2.4\nName: eavekit-a\nVersion: 0.2.0\nDescription-Content-Type: text/markdown\n\n{full('a')}", "utf-8")
+    (info / "top_level.txt").write_text("a\n")
+    assert check.problems(Kit(plugin)) == []
+
+
 def test_only_the_open_file_of_another_plugin(make):
     base = make("base", full("base"))
     ok = make("ok", full("ok"), top="from base.api import X\nfrom base import api")

@@ -2,38 +2,60 @@
 
 # 屋檐 EaveKit
 
-让不同的网站后台共用同一批功能插件的薄框架。站点出登录、数据库和外观，插件出功能，框架把两边接起来。
+登录、备份、检索、评论，哪个网站后台都要。写过一遍的，不想再写第二遍。
 
-这个仓库只放框架、协议和文档。每个插件一个自己的仓库，叫 `eavekit-plugin-短名`，带着 `eavekit-plugin` 标签。
+屋檐是一层很薄的框架：站点出地基，也就是登录、数据库和外观；插件带着功能搬进来；接口、建表、升级、定时，框架替两边接好。
 
-| 文件 | 内容 |
+## 一间房有多大
+
+```python
+from eavekit import Plugin, public
+from fastapi import APIRouter
+
+
+class Hello(Plugin):
+    name = "hello"
+    title = "打招呼"
+    protocol = "0.1"
+
+    def routers(self):
+        api = APIRouter(prefix="/hello")
+
+        @api.get("", dependencies=[public("打个招呼，不含数据")])
+        def hello():
+            return {"say": "屋里请"}
+
+        return [api]
+```
+
+站点把它写进清单，就住进来了：
+
+<!-- 片段 -->
+```python
+kit = Kit(Site(), [Hello()])
+kit.prepare()
+app.include_router(kit.router(), prefix="/api")
+```
+
+忘了写谁能调这个接口？框架不让启动，还会说是哪一个。
+
+## 从哪进门
+
+| 你想 | 看这里 |
 |---|---|
-| `eavekit/`、`web/` | 框架，后端和前端各一半 |
-| [PROTOCOL.md](PROTOCOL.md) | 协议全文，现在是 0.1。每节都标着「已定」或「草稿」 |
-| [docs/start.md](docs/start.md) | 怎么开始 |
-| [docs/write-a-plugin.md](docs/write-a-plugin.md) | 怎么写一个插件 |
-| [docs/connect-a-site.md](docs/connect-a-site.md) | 站点怎么接 |
-| [docs/upgrade.md](docs/upgrade.md) | 怎么升级 |
-| [docs/plugin-readme.md](docs/plugin-readme.md) | 插件的说明怎么写 |
-| [docs/icons.md](docs/icons.md) | 图标怎么画，和现有的一套图标 |
-| [examples/](examples/) | 便签：最小的插件和站点，带说明和前端一半 |
-| `eavekit.check` | 检查插件好不好维护，放进测试里用 |
-| [CHANGELOG.md](CHANGELOG.md) | 每一版协议改了什么 |
+| 先跑起来瞧瞧 | [怎么开始](docs/start.md) |
+| 盖一间，写个插件 | [怎么写一个插件](docs/write-a-plugin.md)、[常用写法](docs/cookbook.md)、[怎么测](docs/test-a-plugin.md)、[怎么发版](docs/release.md) |
+| 请插件回家，接到自己的站点 | [站点怎么接](docs/connect-a-site.md)、[怎么升级](docs/upgrade.md) |
+| 查一个名字，或者启动时报错了 | [速查](docs/api.md)、[报错对照](docs/troubleshooting.md) |
+| 写说明，画图标 | [插件的说明怎么写](docs/plugin-readme.md)、[图标怎么画](docs/icons.md) |
+| 改屋檐自己 | [怎么改框架](docs/contribute.md) |
 
-例子只用「已定」的部分。「草稿」的部分框架代码还没有，先照它划边界、定函数，不要等它自动生效。
+## 邻里公约
 
-## 检查
+规矩都在[协议](PROTOCOL.md)里，现在是 0.1，每节标着「已定」「试用」或「草稿」。每一版改了什么，看 [CHANGELOG](CHANGELOG.md)。
 
-```bash
-pip install -e '.[dev]'
-pytest && (cd web && node --test)
-cd examples && python -m eavekit.check notes:kit
-```
+自己的东西自己带，自己的表自己管，要走也写清楚怎么走。
 
-换成 PostgreSQL 测，会清空那个库的 `public`，只能指向空库：
+## 左邻右舍
 
-```bash
-EAVEKIT_TEST_DB=postgresql+psycopg://用户:密码@127.0.0.1/空库 pytest tests/test_kit.py tests/test_abilities.py
-```
-
-`.github/workflows/plugin.yml` 是各插件仓库共用的检查和打包，改它会影响所有插件。
+每个插件一个仓库，叫 `eavekit-plugin-短名`，都带着 [`eavekit-plugin`](https://github.com/search?q=topic%3Aeavekit-plugin+org%3Aeavekit&type=repositories) 标签。最小的一间是[便签](https://github.com/eavekit/eavekit-plugin-notes)，想自己盖就从[插件模板](https://github.com/eavekit/eavekit-plugin-template)开始。

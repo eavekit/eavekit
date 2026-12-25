@@ -1,35 +1,55 @@
 # 怎么开始
 
-先跑通例子，再决定写插件还是接站点。
+几分钟，跑起一个站点，里面住着一个插件。
 
 ## 要什么
 
-Python 3.12 以上，FastAPI 0.115 以上，SQLAlchemy 2.0 以上。数据库用 PostgreSQL 14 以上，本地试用 SQLite 就行。前端要用的话，Vue 3.5 以上。
+Python 3.12 以上。数据库先用 SQLite，不用装；正式用时换成 PostgreSQL 14 以上。写前端才需要 Vue 3.5 以上。
 
-仓库还是私有的，`eavekit` 不在公开的软件源上，要从这里装。
+`eavekit` 还不在公开的软件源上，从这个仓库装。
 
-## 跑例子
+## 跑起来
 
 ```bash
-cd examples
-pip install -e ..  uvicorn
+git clone https://github.com/eavekit/eavekit && cd eavekit/examples
+python3 -m venv .venv && . .venv/bin/activate
+pip install -e .. uvicorn
 uvicorn notes:app
 ```
 
-打开 `http://127.0.0.1:8000/docs`，能看到两个接口：一个公开，一个要登录。例子里的「登录」是假的，谁来都算站长。
+另开一个终端，问问有几条便签：
 
-## 看懂例子
+```bash
+curl http://127.0.0.1:8000/api/notes/count
+# {"count":1}
+curl http://127.0.0.1:8000/api/notes -H 'Content-Type: application/json' -d '{"text": "hello"}'
+# {"ok":true}
+curl http://127.0.0.1:8000/api/notes/count
+# {"count":2}
+```
 
-`notes.py` 分两半：
+第一条是插件搬进来时自己写的。也可以打开 `http://127.0.0.1:8000/docs` 用鼠标点。
 
-1. `Notes` 是插件：一张表、一个升级步骤、一个权限、一个设置、一个定时任务、两个接口。
-2. `Site` 是站点：告诉框架数据库在哪、当前是谁、有没有权限。
+这个例子的登录是假的，谁来都算站长；数据在内存里，关掉就没了。
 
-最后几行把它们接起来：建一个 `Kit`，建表升级，把接口合进程序。
+## 看懂它
 
-## 接着看
+[`examples/notes.py`](../examples/notes.py) 不到一百行，分三段：
 
-- [怎么写一个插件](write-a-plugin.md)
-- [站点怎么接](connect-a-site.md)
-- [怎么升级](upgrade.md)
-- [插件的说明怎么写](plugin-readme.md)
+| 哪一段 | 干什么 |
+|---|---|
+| `Notes` | 插件：一张表、一个升级步骤、一个权限、一个设置、一个定时任务、两个接口 |
+| `Site` | 站点：数据库在哪、当前是谁、有没有权限 |
+| 最后几行 | 建一个 `Kit`，建表，把接口合进程序 |
+
+## 动动手
+
+1. 把 `add` 里的 `user=host.user("notes:edit"), ` 删掉，`user.id` 换成 `1`，重新启动。框架会拦下来，说 `/notes` 没有认人。
+2. 改回去，再给 `Notes` 加一行 `needs = ("mail",)`。它会说站点没有提供 `mail`。
+
+漏掉的事在启动时就说，不留到半夜。
+
+## 接着往哪走
+
+- 想盖一间：[怎么写一个插件](write-a-plugin.md)
+- 想请插件回家：[站点怎么接](connect-a-site.md)

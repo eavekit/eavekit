@@ -12,6 +12,7 @@ import json
 import re
 import sys
 from contextlib import contextmanager
+from importlib import metadata
 from pathlib import Path
 
 from . import icon
@@ -28,8 +29,23 @@ def home(plugin) -> tuple[Path, str]:
 
 
 def readme(plugin) -> Path:
+    """说明在哪：先看包里，再看仓库最外层。"""
     here, _ = home(plugin)
-    return here / "README.md" if here.is_dir() else here.with_suffix(".md")
+    if not here.is_dir():
+        return here.with_suffix(".md")
+    inside, outside = here / "README.md", here.parent / "README.md"
+    return outside if not inside.is_file() and outside.is_file() and (here.parent / "pyproject.toml").is_file() else inside
+
+
+def written(plugin) -> str | None:
+    """说明的内容，没有就是空。从安装包装的插件旁边没有这个文件，内容在安装包的元数据里。"""
+    if (file := readme(plugin)).is_file():
+        return file.read_text("utf-8")
+    here, name = home(plugin)
+    for dist in metadata.packages_distributions().get(name.partition(".")[0], []) if here.is_dir() else []:
+        if text := metadata.metadata(dist).json.get("description"):
+            return str(text)
+    return None
 
 
 def sections(text: str) -> dict[str, str]:
@@ -75,7 +91,7 @@ def problems(kit, api: dict[str, list[str]] | None = None) -> list[str]:
                 if theirs != name and f"{module}.".startswith(f"{theirs}.") and not f"{module}.".startswith(f"{theirs}.api."):
                     say(f"{file.name} 引用了插件 {other} 的内部代码 {module}")
 
-        mine, doc = routes(p), readme(p)
+        mine, doc = routes(p), written(p)
         tables = dict(p.metadata.tables) if p.metadata is not None else {}
         for gone in sorted(set((api or {}).get(p.name, [])) - mine):
             say(f"少了接口 {gone}")
@@ -83,10 +99,10 @@ def problems(kit, api: dict[str, list[str]] | None = None) -> list[str]:
             for key in table.foreign_keys:
                 if key.target_fullname.rsplit(".", 1)[0] not in tables:
                     say(f"表 {table.name} 对别人的表建了外键 {key.target_fullname}")
-        if not doc.is_file():
-            say(f"没有说明 {doc.name}")
+        if doc is None:
+            say(f"没有说明 {readme(p).name}")
             continue
-        parts = sections(doc.read_text("utf-8"))
+        parts = sections(doc)
         if [h for h in parts if h in HEADINGS] != HEADINGS:
             say("说明的标题不全或次序不对，要有：" + "、".join(HEADINGS))
             continue

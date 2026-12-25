@@ -1,0 +1,347 @@
+# 常用写法
+
+一段一件事，抄了就能改。每段都真的跑过。开头这几行大家共用：
+
+```python
+from eavekit import Kit, Plugin, Refuse, Setting, Task, public
+from fastapi import APIRouter, Body, FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import Column, Integer, MetaData, String, Table, func, insert, select
+
+from mysite import Site
+```
+
+`mysite` 是 [`examples/mysite.py`](../examples/mysite.py)。
+
+## 给别人用一个功能
+
+书架知道还剩几本书，愿意借给别的插件。提供的东西就是一个普通对象，名字叫「插件名.能力」。
+
+```python
+meta = MetaData()
+books = Table("shelf_books", meta, Column("id", Integer, primary_key=True), Column("title", String(80), nullable=False),
+              Column("lent_to", Integer))
+
+
+class Lending:
+    def lend(self, db, book: int, who: int) -> str:
+        row = db.execute(select(books).where(books.c.id == book).with_for_update()).one_or_none()
+        if row is None:
+            raise Refuse("没有这本书", 404)
+        if row.lent_to:
+            raise Refuse(f"《{row.title}》借出去了", 409)
+        db.execute(books.update().where(books.c.id == book).values(lent_to=who))
+        return row.title
+
+
+class Shelf(Plugin):
+    name = "shelf"
+    title = "书架"
+    protocol = "0.1"
+    metadata = meta
+    provides = ("shelf.lending",)
+
+    def setup(self, kit):
+        super().setup(kit)
+        kit.provide("shelf.lending", Lending())
+```
+
+- 不提交，也不回滚。谁调用，谁提交。
+- 做不成就抛 `Refuse`，对方可以接住，也可以让它一路回到页面上。
+- 只收发会话、整数、文字、布尔和写明字段的小对象，不把表里的行交出去。
+
+协议给常用的几种定好了短名字和函数，例如 `mail`、`files`、`vault`，见[协议第 8 节](../PROTOCOL.md#8-几种基础能力草稿)。
+
+## 用别人的功能
+
+`needs` 是没有就不能工作，`uses` 是有就用。用时现取，不在 `setup` 里存下来。
+
+```python
+class Desk(Plugin):
+    name = "desk"
+    title = "借书台"
+    protocol = "0.1"
+    needs = ("shelf.lending",)
+    uses = ("mail",)
+
+    def routers(self):
+        kit, host = self.kit, self.kit.host
+        api = APIRouter(prefix="/desk")
+
+        @api.post("/{book}")
+        def borrow(book: int, me=host.user(), db=host.db()):
+            title = kit.service("shelf.lending").lend(db, book, me.id)
+            if mail := kit.service("mail"):
+                mail.later(db, f"desk-{book}", "reader@example.com", "借到了", f"《{title}》，记得还")
+            db.commit()
+            return {"title": title, "mail": bool(mail)}
+
+        return [api]
+```
+
+清单里谁先谁后不要紧，框架会排好：
+
+```python
+kit = Kit(Site(), [Desk(), Shelf()])
+assert [p.name for p in kit.plugins] == ["shelf", "desk"]
+
+kit.prepare()
+with kit.host.session() as db:
+    db.execute(insert(books).values(title="屋檐下"))
+    db.commit()
+
+app = FastAPI()
+app.include_router(kit.router())
+owner = TestClient(app, headers={"x-key": "owner"})
+assert owner.post("/desk/1").json() == {"title": "屋檐下", "mail": False}
+assert owner.post("/desk/1").json() == {"detail": "《屋檐下》借出去了"}
+```
+
+功能还没拆成插件时，站点可以先顶着，以后换成插件，用的一方不用改：
+
+```python
+class Printer:
+    def later(self, db, key, to, title, text, *, minutes=0, stop=""):
+        print("寄给", to, title)
+
+
+Kit(Site(), [Desk(), Shelf()], provide={"mail": Printer()})
+```
+
+## 往公共位置放东西
+
+监控页想知道哪里不对，又不认识每个插件，就留一个位置，谁有话说谁来放。能用的位置见[协议第 6 节](../PROTOCOL.md#6-公共位置和事件已定)。
+
+```python
+class Lamp(Plugin):
+    name = "lamp"
+    title = "灯"
+    protocol = "0.1"
+    settings = (Setting("lamp_on", "开灯", True),)
+    slots = {"monitor.checks": "checks"}
+
+    def checks(self, db):
+        return {} if self.kit.host.setting("lamp_on") else {"lamp-off": "灯没开"}
+
+
+class Cat(Plugin):
+    name = "cat"
+    title = "猫"
+    protocol = "0.1"
+    slots = {"monitor.checks": "checks"}
+
+    def checks(self, db):
+        raise OSError("猫跑了")
+```
+
+收的一方有两种问法。`slot` 只要结果，出错的写进日志；`ask` 还会说谁没答上来，分得清「没问题」和「没查成」。
+
+```python
+class Dark(Site):
+    def setting(self, key, default=None):
+        return "off" if key == "lamp_on" else default
+
+
+kit = Kit(Dark(), [Lamp(), Cat()])
+with kit.host.session() as db:
+    assert kit.slot("monitor.checks", db) == [("lamp", {"lamp-off": "灯没开"})]
+    assert kit.ask(db, "monitor.checks") == ([("lamp", {"lamp-off": "灯没开"})], ["cat"])
+```
+
+站点把设置存成文字 `"off"`，插件读到的是 `False`，框架按声明的默认值转好了。
+
+## 跟着别人做
+
+书架要扔一本书，借书台得先把预约撤掉，两件事必须一起成功，用事件。发的一方在 `emits` 里写明，听的一方在 `on` 里登记。
+
+```python
+class Bin(Plugin):
+    name = "bin"
+    protocol = "0.1"
+    emits = ("bin.thrown",)
+
+    def throw(self, db, book: int):
+        self.kit.emit("bin.thrown", db, book)
+
+
+class Queue(Plugin):
+    name = "queue"
+    protocol = "0.1"
+    on = {"bin.thrown": "forget"}
+    forgotten = ()
+
+    def forget(self, db, book):
+        self.forgotten += (book,)
+
+
+box, queue = Bin(), Queue()
+kit = Kit(Site(), [box, queue])
+with kit.host.session() as db:
+    box.throw(db, 7)
+assert queue.forgotten == (7,)
+```
+
+听的一方出错，发的一方也跟着失败，整件事撤回。不是必须一起成功的，用下面那种。
+
+## 提交成功以后再做
+
+刷新页面、清缓存这类事，要等真的存好了再做，做砸了也不该拖累别人。
+
+```python
+class Press(Plugin):
+    name = "press"
+    protocol = "0.1"
+    emits = ("press.printed",)
+
+    def print(self, db, page: int):
+        self.kit.after(db, "press.printed", page)
+
+
+class Window(Plugin):
+    name = "window"
+    protocol = "0.1"
+    after = {"press.printed": "show"}
+    shown = ()
+
+    def show(self, db, page):
+        self.shown += (page,)
+
+
+press, window = Press(), Window()
+kit = Kit(Site(), [press, window])
+with kit.host.session() as db:
+    press.print(db, 1)
+    db.rollback()
+    press.print(db, 2)
+    press.print(db, 2)
+    db.commit()
+kit.settle()
+assert window.shown == (2,)
+```
+
+撤回的不发，同一次提交里一样的只发一回。参数只能是数字、文字、布尔和空，要传对象就传编号。`kit.settle()` 等它们做完，测试里用。
+
+所有插件共用一个线程排队做，每件别超过几秒。要连外部服务的，放进定时任务，或者自己开线程。
+
+进程半路退出，没做的就丢了。丢不起的，自己在表里记一笔，让定时任务补。
+
+## 定时做
+
+```python
+class Clock(Plugin):
+    name = "clock"
+    protocol = "0.1"
+    rang = 0
+    tasks = (Task("报时", "ring", minutes=60), Task("晚安", "sleep", minutes=60, last=True))
+
+    def ring(self, db):
+        self.rang += 1
+
+    def sleep(self, db):
+        assert self.rang
+
+
+clock = Clock()
+kit = Kit(Site(), [clock])
+with kit.host.session() as db:
+    kit.run_tasks(db)
+    kit.run_tasks(db)
+assert clock.rang == 1
+```
+
+站点每分钟来问一次，到点的才跑。重启以后从头算，第一次来问就会跑一遍，所以任务要能重复跑。`last=True` 排在同一轮的最后，给要等别人写完再发送的用。
+
+## 公开一个接口
+
+不用登录就能调的，写明为什么公开。站点看 `kit.public_routes`，一眼看全。
+
+```python
+class Door(Plugin):
+    name = "door"
+    protocol = "0.1"
+    polls = ("/door",)
+
+    def routers(self):
+        api = APIRouter(prefix="/door")
+        api.get("", dependencies=[public("门口的牌子，只有开没开")])(lambda: {"open": True})
+        return [api]
+
+
+kit = Kit(Site(), [Door()])
+kit.router()
+assert kit.public_routes == [("GET", "/door", "门口的牌子，只有开没开")]
+```
+
+`polls` 里写隔几秒就来问一次的，站点会少记点日志。
+
+凭签名或令牌进来的接口也标 `public`，原因里写在哪里核对，再写一条冒名被拒的测试。
+
+## 等外部服务
+
+要等十几秒的调用，先把数据库连接还回去。
+
+```python
+notes = Table("ear_notes", MetaData(), Column("id", Integer, primary_key=True), Column("text", String(80)))
+
+
+def slow(text: str) -> str:
+    return text[::-1]
+
+
+class Ear(Plugin):
+    name = "ear"
+    protocol = "0.1"
+    metadata = notes.metadata
+
+    def routers(self):
+        host = self.kit.host
+        api = APIRouter(prefix="/ear")
+
+        @api.post("")
+        def hear(text: str = Body(embed=True), me=host.user(), db=host.db()):
+            count = db.scalar(select(func.count()).select_from(notes))
+            host.release(db)
+            heard = slow(text)
+            db.execute(insert(notes).values(text=heard))
+            db.commit()
+            return {"before": count, "heard": heard}
+
+        return [api]
+
+
+kit = Kit(Site(), [Ear()])
+kit.prepare()
+app = FastAPI()
+app.include_router(kit.router())
+assert TestClient(app, headers={"x-key": "owner"}).post("/ear", json={"text": "abc"}).json() == {"before": 0, "heard": "cba"}
+```
+
+- 先把改动提交好再还。用 `insert()` 这类语句直接写、还没提交的，会被一起提交。
+- 等的时候别人可能改了数据，回来以后要重新核对。
+- 挂很久的长轮询，用 `host.short_user()`，不用 `host.db()`。
+
+## 敏感操作先验明正身
+
+站点有 `step_up` 的话，最近验证过就放行，没有就让前端先去验证。
+
+```python
+class Safe(Plugin):
+    name = "safe"
+    protocol = "0.1"
+    needs = ("step_up",)
+
+    def routers(self):
+        from fastapi import Request
+
+        host = self.kit.host
+        api = APIRouter(prefix="/safe")
+
+        @api.post("/open")
+        def unlock(request: Request, me=host.user(), db=host.db()):
+            host.step_up(db, request, me, "打开保险柜")
+            return {"ok": True}
+
+        return [api]
+```
+
+写进 `needs`，没有这种能力的站点就装不上，不会悄悄少一道门。
