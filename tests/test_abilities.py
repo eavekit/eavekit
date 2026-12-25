@@ -456,3 +456,29 @@ def test_last_tasks_run_after_everything_else(site):
 def test_names_that_would_get_mixed_up(site, name):
     with pytest.raises(KitError):
         Kit(site, [make(name)])
+
+
+def test_audit_goes_to_safety_unless_the_site_has_its_own(tmp_path):
+    kept = []
+
+    class Safety:
+        def audit(self, db, user, action, target="", detail="", request=None):
+            kept.append((action, target))
+
+    for n in "ac":
+        (tmp_path / n).mkdir()
+    plain = Site(tmp_path / "a")
+    kit = Kit(plain, [giver("safety", "safety", Safety())])
+    kit.host.audit(None, None, "note.add", "3")
+    assert kept == [("note.add", "3")]
+    Kit(plain, []).host.audit(None, None, "x")  # 没装就什么也不做
+
+    class Mine(Site):
+        def audit(self, db, user, action, target="", detail="", request=None):
+            kept.append("站点自己的")
+
+    mine = Mine(tmp_path / "c")
+    Kit(mine, [giver("safety", "safety", Safety())]).host.audit(None, None, "x")
+    assert kept[1:] == ["站点自己的"]
+    for it in (plain, mine):
+        it.eng.dispose()

@@ -27,13 +27,41 @@ mail_password = "file:/run/secrets/mail"
 
 | 键 | 写什么 |
 |---|---|
-| `version`、`sha256` | 装的是哪一版，和它的哈希 |
+| `version`、`sha256` | 装的是哪一版，和后端安装包的哈希 |
+| `web` | 前端安装包的哈希，要用 `--get` 或 `--web` 时写 |
 | `path` | 站点仓库里的文件夹，里面要有插件自己的 `pyproject.toml`。和 `version` 写一个 |
-| `on` | 写 `false` 就不装 |
+| `on` | 写到的就是要，写 `false` 才不要。不要的不引用它的代码、不建表、不跑任务 |
+| `fixed` | 写 `true` 的不能在后台关掉，例如登录 |
 | `settings` | 这个站点的默认值。后台里改过的优先 |
-| `args` | 创建插件时要传的，大多数插件不用 |
+| `args` | 创建插件时要传的，大多数插件不用。值写成 `"secret:名字"` 的，换成 `[secrets]` 里那一个 |
 
 写错的键、没有的设置、装着的版本不对，启动时都会报错，并说是哪一个。密钥直接写在里面的，读的时候就拦下。
+
+## 官方名单
+
+第一行写上 `official = true`，就把官方的插件都放进来，不用自己抄版本和哈希：
+
+```toml
+official = true
+
+[plugins.login]
+settings = { login_origin = "https://admin.example.com" }
+
+[plugins.writing]                 # 名单里默认关的，写到就是打开
+[plugins.publish]
+
+[plugins.backup]
+on = false                        # 默认开的，不要就写明
+```
+
+名单跟着框架走，在 [`eavekit/official.toml`](../eavekit/official.toml)，写法和这份文件一样，里面的版本装在一起试过。升级框架，名单也跟着换；想停在某一版，自己写上 `version` 和 `sha256`。
+
+| 默认 | 插件 |
+|---|---|
+| 开 | 登录（不能在后台关）、备份 |
+| 关 | 单点登录、邮件、告警、评论、发布、写作、访问统计、快传 |
+
+安全防护和插件管理发版以后也会放进来，默认开。在那之前，登录要的 `vault` 和 `safety` 两种能力由站点自己给。名单只管写了 `official = true` 的站点，别的站点照旧。
 
 ## 站点怎么接
 
@@ -51,17 +79,35 @@ kit = Kit(Site(), here.plugins())
 key = here.secret("vault_key")    # 用的时候再读，不要存到别处
 ```
 
-插件自己不能创建对象给别人时，例如要传一个函数，仍然在代码里建，再和 `here.plugins()` 拼在一起。
+要自己创建插件的，例如要传一个函数，或者每台机器开的不一样、升级数据库时却要全部的，用 `here.kinds()` 拿到类：`{名字: 类}`，关着的也在内。
+
+用插件管理的，写 `Manager(folder, fixed=here.fixed)`。
 
 ## 装和核对
 
 ```bash
+python -m eavekit.site site.toml --get vendor             # 从 Releases 下载到 vendor/，核对哈希，要先装好并登录 gh
 python -m eavekit.site site.toml --pip > plugins.txt
 pip install --no-deps --no-index --find-links vendor --require-hashes -r plugins.txt
-python -m eavekit.site site.toml           # 核对装着的和写的对不对得上，部署前跑一次
+python -m eavekit.site site.toml                          # 核对装着的和写的对不对得上，部署前跑一次
+python -m eavekit.site site.toml --web web/package.json   # 前端装的是不是同一版
 ```
 
-安装包先从各插件的 Releases 下载到 `vendor/`。插件另外要的包，照旧写在站点自己的锁文件里。
+`--pip` 只列插件自己，关着的也列上，打开时不用再装。它们另外要的包写进站点自己的锁文件，用 uv 的可以一起锁：
+
+```bash
+python -m eavekit.site site.toml --pip | uv pip compile pyproject.toml - --generate-hashes --find-links vendor -o requirements.lock
+```
+
+## 密钥从哪来
+
+插件要用的主密钥由站点给，插件自己不读文件。新站第一次装时让它生成：
+
+```bash
+python -m eavekit.site site.toml --new-key safety_key
+```
+
+`[secrets]` 里要先写好 `safety_key = "file:keys/safety"`。它生成 32 字节的随机数，写进那个文件，只有自己能读，不显示出来；已经有了就不动。**另外抄一份放在服务器以外**，丢了它，用它加密的东西再也解不开。钥匙所在的文件夹不要提交进仓库。
 
 ## 和后台安装的关系
 

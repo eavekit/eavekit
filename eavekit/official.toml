@@ -1,0 +1,62 @@
+# 官方名单，由 tools/official.py 生成，不要手改。这些版本装在一起试过。
+
+[plugins.login]  # 登录：通行密钥、动态码，不用密码
+version = "0.2.1"
+sha256 = "b45d91254b7b8caf7cc64c92def75047a8597ca50e70357f3251ffa082a78671"
+web = "9d9df942218cb39f5a37fed2af8053975e635f289fd1b7bab83ceffba89d8e7d"
+on = true
+fixed = true
+
+[plugins.backup]  # 备份：加密备份、恢复演练、异地备份
+version = "0.2.1"
+sha256 = "bd00cf19b7e4467edaaa31e6556d27d3c80585f1dc60fc9d65b8db9c715d997b"
+web = "fce0a521d5ffee1dee8623d622f0c2fb422e50c7f29cb612a873b23d3cfc8399"
+on = true
+
+[plugins.sso]  # 单点登录：别的程序用这里的账号登录
+version = "0.2.1"
+sha256 = "e9bbc92f93f7565d7ad32539f61ea4cb42030ecbb48281efc6ba2eda908f6224"
+web = "ec6ef9115d04e76a3619bdbea3f279e741fd0e09b3ac883fa2f68000a69bfa17"
+on = false
+
+[plugins.mail]  # 邮件：往一个邮箱寄信，别的插件用它
+version = "0.2.1"
+sha256 = "c3dbe22cb032a84a797dcb5935702b770f5d5a74f22570f1a821062b7eabdabb"
+web = "5209fad1f46f493b39981f505e8914c15344075dd848cc8de852d378f87ef51f"
+on = false
+
+[plugins.alerts]  # 告警：哪里不对，马上通知
+version = "0.2.1"
+sha256 = "b2002721b6df564e178408b89ca3be0b79a72bded510b3f9ed7b3f6e94f07a7d"
+web = "432126d7a870cfec7fd8494ecc24c94c9538b3b49f7acf50e1828f3143fdca77"
+on = false
+
+[plugins.comments]  # 评论：网站上的评论，先审后发
+version = "0.2.1"
+sha256 = "b7b8be378de12c3d368cd24566c42239271fd55a34a14592295c6f0836a3e12b"
+web = "ef87a73c32f9eacb23cbc05b7050fbe136e40d61199d48abcc59348f1f4c967c"
+on = false
+
+[plugins.publish]  # 发布：把内容送到 GitHub 仓库
+version = "0.2.2"
+sha256 = "80b335956814e1f492abcc03f9884057bb0fd63a77e4b756b92fb43afe489aa7"
+web = "0a5132c57f0445d6e67a3d5c3d6a717c18511bc4664841facb4881e794daded4"
+on = false
+
+[plugins.writing]  # 写作：在后台写文章，配合发布用
+version = "0.2.2"
+sha256 = "2c30dc082ec3ff7692a004c0a0e86a565904ab05a647a8603ea74a769209b0ef"
+web = "7d079b2b0aeee9b81695ff61fc22c845ef4ee32a496dc95a58d002182a0ec4ce"
+on = false
+
+[plugins.visits]  # 访问统计：每天多少人来，不记名
+version = "0.1.1"
+sha256 = "60072c9e13d637356a05c80a4d765fde3340475d33994032cbcbd82e5a86fce6"
+web = "68f130ed2337767a15f493dd75953f2e761c4ab59ad03677ae6e27c6298b6872"
+on = false
+
+[plugins.transfer]  # 快传：同一个网里的设备传文件
+version = "0.1.2"
+sha256 = "aac63e1330b444018ac0daa7a8098bbd4869ff7e11e972b15be27742c1e67151"
+web = "9e406535cdcb571d54cf18e9a3fda39bd91b4cd967e3c68d0de1c70637bec170"
+on = false

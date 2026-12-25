@@ -51,6 +51,7 @@ class _Tracked:
     def __init__(self, host: Host) -> None:
         self._host = host
         self.guards: set[Any] = set()
+        self.service: Any = None  # 接好以后是 kit.service
         self.declared: dict[str, Setting] = {}
         self._warned: set[tuple[str, str]] = set()
 
@@ -75,6 +76,8 @@ class _Tracked:
 
     def __getattr__(self, name: str) -> Any:
         got = getattr(self._host, name)
+        if name == "audit" and type(self._host).audit is Host.audit and self.service:  # 站点没写，装了防护插件的就由它记
+            return getattr(self.service("safety"), "audit", None) or got
         if name not in ("user", "short_user", "machine"):
             return got
 
@@ -164,6 +167,7 @@ class Kit:
     def __init__(self, host: Host, plugins: Iterable[Plugin] = (), provide: Mapping[str, Any] | None = None) -> None:
         """provide 是站点自己给的能力。功能还没拆成插件时先由站点顶着，拆完换成插件，用的一方不用改。"""
         self.host: Any = _Tracked(host)
+        self.host.service = self.service
         self.public_routes: list[tuple[str, str, str]] = []  # 接口合并后才有：(方法, 地址, 为什么公开)
         self.plugins = _ordered(plugins)
         self._services: dict[str, Any] = dict(provide or {})

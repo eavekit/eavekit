@@ -5,11 +5,19 @@
 
 命令行：python -m eavekit.site site.toml          核对装着的和写的对不对得上
         python -m eavekit.site site.toml --pip    列出要装的，带哈希，交给 pip --require-hashes
+        python -m eavekit.site site.toml --get vendor    把要装的前后端安装包下载到 vendor/，核对哈希
+        python -m eavekit.site site.toml --web web/package.json    核对前端装的是不是同一版
+        python -m eavekit.site site.toml --new-key 名字    给 [secrets] 里写成 file: 的那个生成一把随机钥匙
 """
 
+import base64
+import hashlib
 import importlib
+import json
 import os
 import re
+import secrets
+import subprocess
 import sys
 import tomllib
 from collections.abc import Mapping
@@ -23,7 +31,8 @@ from .errors import KitError, Refuse
 from .plugin import Plugin
 
 GROUP = "eavekit.plugins"
-KEYS = {"version", "sha256", "path", "on", "settings", "args"}
+KEYS = {"version", "sha256", "web", "path", "on", "fixed", "settings", "args"}
+OFFICIAL = Path(__file__).with_name("official.toml")
 
 
 @dataclass(frozen=True)
@@ -33,14 +42,30 @@ class Wanted:
     name: str
     version: str = ""
     sha256: str = ""
+    web: str = ""  # 前端安装包的哈希
     path: str = ""
     on: bool = True
+    fixed: bool = False  # 关了后台就进不来的，插件管理里不让关
     settings: Mapping[str, Any] = field(default_factory=dict)
     args: Mapping[str, Any] = field(default_factory=dict)
 
     @property
     def package(self) -> str:
         return f"eavekit-{self.name.replace('_', '-')}"
+
+    @property
+    def files(self) -> dict[str, str]:
+        """发版的两个文件名和它们的哈希。"""
+        out = {f"eavekit_{self.name}-{self.version}+eave-py3-none-any.whl": self.sha256}
+        return {**out, f"{self.package}-web-{self.version}.tgz": self.web} if self.web else out
+
+    @property
+    def here(self) -> str:
+        """环境里装着哪一版，没装是空的。"""
+        try:
+            return metadata.version(self.package).split("+")[0]
+        except metadata.PackageNotFoundError:
+            return ""
 
 
 @dataclass(frozen=True)
@@ -56,10 +81,8 @@ class SiteFile:
         out = []
         for w in self.wanted:
             if w.on:
-                module, _, kind = self._where(w).partition(":")
-                if w.path and (home := str(self.folder / w.path)) not in sys.path:
-                    sys.path.insert(0, home)
-                plugin = getattr(importlib.import_module(module), kind)(**w.args)
+                args = {k: self.secret(v.removeprefix("secret:")) if isinstance(v, str) and v.startswith("secret:") else v for k, v in w.args.items()}
+                plugin = self.kind(w)(**args)
                 if plugin.name != w.name:
                     raise KitError(f"配置里写的是 {w.name}，代码里叫 {plugin.name}")
                 if lost := sorted(set(w.settings) - {s.key for s in plugin.settings}):
@@ -72,6 +95,17 @@ class SiteFile:
                             raise KitError(f"配置文件里 {w.name} 的设置 {s.key} 不对：{e.detail}") from None
                 out.append(plugin)
         return out
+
+    def kind(self, w: Wanted) -> type[Plugin]:
+        """这个插件的类，要自己创建时用。关着的、没装在这台机器上的也能问，只要环境里有。"""
+        module, _, kind = self.where(w).partition(":")
+        if w.path and (home := str(self.folder / w.path)) not in sys.path:
+            sys.path.insert(0, home)
+        return getattr(importlib.import_module(module), kind)
+
+    def kinds(self) -> dict[str, type[Plugin]]:
+        """写着的每个插件的类，关着的也在内：{名字: 类}。例如每台机器开的不同，升级数据库时却要全部的。"""
+        return {w.name: self.kind(w) for w in self.wanted}
 
     @property
     def settings(self) -> dict[str, Any]:
@@ -91,21 +125,51 @@ class SiteFile:
             raise KitError(f"没有密钥 {name}，看配置文件的 [secrets] 和它指的地方")
         return got
 
-    def problems(self) -> list[str]:
-        """写的和装着的哪里不一样，空的就是都对得上。"""
+    @property
+    def fixed(self) -> set[str]:
+        """不能在后台关掉的，交给 Manager(folder, fixed=here.fixed)。"""
+        return {w.name for w in self.wanted if w.on and w.fixed}
+
+    def spare(self) -> dict[str, str]:
+        """装在环境里、现在关着的：{名字: 版本}。没有引用过它们的代码，也没建过表。"""
+        return {w.name: w.version for w in self.wanted if not w.on and w.version and w.here == w.version}
+
+    def new_key(self, name: str) -> Path:
+        """生成 32 字节的随机钥匙，写进 [secrets] 里说的那个文件，只有自己能读。已经有了就不动。"""
+        kind, _, where = self.secrets.get(name, "").partition(":")
+        if kind != "file":
+            raise KitError(f"密钥 {name} 要在 [secrets] 里写成 file:文件，才能替你生成")
+        file = self.folder / where
+        file.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            fd = os.open(file, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        except FileExistsError:
+            raise KitError(f"{file} 已经有了，不覆盖。换掉它，原来加密的东西就解不开了") from None
+        with os.fdopen(fd, "w") as f:
+            f.write(base64.b64encode(secrets.token_bytes(32)).decode())
+        return file
+
+    def web_problems(self, file: Path) -> list[str]:
+        """前端的 package.json 里，开着的插件是不是同一版。写版本号或安装包的文件名都认。"""
+        told = json.loads(file.read_text("utf-8"))
+        have = {**told.get("devDependencies", {}), **told.get("dependencies", {})}
         out = []
-        for w in self.wanted:
+        for w in (w for w in self.wanted if w.on and w.web):
+            got = have.get(f"{w.package}-web", "")
+            if not re.search(rf"(?<![\d.]){re.escape(w.version)}(?![\d]|\.\d)", got):
+                out.append(f"{w.package}-web 要 {w.version}，{file.name} 里{f'写的是 {got}' if got else '没有'}")
+        return out
+
+    def problems(self) -> list[str]:
+        """要开的，写的和装着的哪里不一样，空的就是都对得上。"""
+        out = []
+        for w in (w for w in self.wanted if w.on):
             if w.path:
                 if not (self.folder / w.path / "pyproject.toml").is_file():
                     out.append(f"{w.name} 的文件夹 {w.path} 里没有 pyproject.toml")
                 continue
-            try:
-                have = metadata.version(w.package).split("+")[0]
-            except metadata.PackageNotFoundError:
-                out.append(f"{w.name} 要 {w.version}，没有装")
-                continue
-            if have != w.version:
-                out.append(f"{w.name} 要 {w.version}，装着的是 {have}")
+            if w.here != w.version:
+                out.append(f"{w.name} 要 {w.version}，{f'装着的是 {w.here}' if w.here else '没有装'}")
         return out
 
     def requirements(self) -> str:
@@ -114,7 +178,26 @@ class SiteFile:
             raise KitError(f"{'、'.join(bare)} 没写 sha256，Releases 的 SHA256SUMS 里有")
         return "".join(f"{w.package}=={w.version}+eave --hash=sha256:{w.sha256}\n" for w in self.wanted if w.version)
 
-    def _where(self, w: Wanted) -> str:
+    def get(self, folder: Path) -> list[str]:
+        """用 gh 把要装的都下载到 folder，核对哈希。已经有而且对的不再下载。返回新下载的文件名。"""
+        self.requirements()  # 先看哈希写全了没有
+        folder.mkdir(parents=True, exist_ok=True)
+        out = []
+        for w in (w for w in self.wanted if w.version):
+            for name, sha in w.files.items():
+                file = folder / name
+                if file.is_file() and _sha256(file) == sha:
+                    continue
+                run = ["gh", "release", "download", f"v{w.version}", "-R", f"eavekit/eavekit-plugin-{w.name.replace('_', '-')}", "-p", name, "-D", str(folder), "--clobber"]
+                if not any(subprocess.run(run, stderr=subprocess.DEVNULL if n < 3 else None).returncode == 0 for n in range(4)):  # 网络不稳时多试几次
+                    raise KitError(f"没能下载 {name}")
+                if _sha256(file) != sha:
+                    file.unlink()
+                    raise KitError(f"下载的 {name} 和写的哈希对不上，已经删掉")
+                out.append(name)
+        return out
+
+    def where(self, w: Wanted) -> str:
         """插件类在哪，从入口点找，写成「模块:类」。"""
         if w.path:
             told = tomllib.loads((self.folder / w.path / "pyproject.toml").read_text("utf-8"))
@@ -126,39 +209,63 @@ class SiteFile:
         return points[w.name]
 
 
+def _sha256(file: Path) -> str:
+    return hashlib.sha256(file.read_bytes()).hexdigest()
+
+
+def official() -> dict[str, dict[str, Any]]:
+    """这一版框架带的官方名单，写法和站点的配置文件一样。"""
+    return tomllib.loads(OFFICIAL.read_text("utf-8"))["plugins"]
+
+
 def read(file: str | Path) -> SiteFile:
-    """读配置文件。写错的键、像密钥的值，读的时候就报错。"""
+    """读配置文件。写错的键、像密钥的值，读的时候就报错。
+
+    写了 official = true 的，先放进官方名单，再用文件里写的盖上去。"""
     file = Path(file)
     told = tomllib.loads(file.read_text("utf-8"))
-    if odd := sorted(set(told) - {"plugins", "secrets"}):
+    if odd := sorted(set(told) - {"official", "plugins", "secrets"}):
         raise KitError(f"配置文件里有不认识的 {'、'.join(odd)}")
+    base, mine = official() if told.get("official") else {}, told.get("plugins", {})
     wanted = []
-    for name, x in told.get("plugins", {}).items():
+    for name in (*base, *(n for n in mine if n not in base)):
+        x = mine.get(name, base.get(name))
         if odd := sorted(set(x) - KEYS):
             raise KitError(f"插件 {name} 有不认识的 {'、'.join(odd)}")
+        if name in base and name in mine and not x.get("version") and not x.get("path"):  # 没另写版本的，用名单里的
+            x = {**{k: base[name][k] for k in ("version", "sha256", "web", "fixed", "args") if k in base[name]}, **x}
         w = Wanted(name, **x)
         if bool(w.version) == bool(w.path):
             raise KitError(f"插件 {name} 要写 version 或 path，写一个")
-        if w.sha256 and not re.fullmatch(r"[0-9a-f]{64}", w.sha256):
-            raise KitError(f"插件 {name} 的 sha256 写得不对")
+        if any(x and not re.fullmatch(r"[0-9a-f]{64}", x) for x in (w.sha256, w.web)):
+            raise KitError(f"插件 {name} 的 sha256 或 web 写得不对")
         wanted.append(w)
-    secrets = told.get("secrets", {})
-    if bare := sorted(k for k, v in secrets.items() if not re.fullmatch(r"env:[A-Za-z_][A-Za-z0-9_]*|file:.+", str(v))):
+    keys = told.get("secrets", {})
+    if bare := sorted(k for k, v in keys.items() if not re.fullmatch(r"env:[A-Za-z_][A-Za-z0-9_]*|file:.+", str(v))):
         raise KitError(f"密钥 {'、'.join(bare)} 不要直接写在文件里，写 env:环境变量名 或 file:文件")
-    return SiteFile(file.parent, tuple(wanted), secrets)
+    return SiteFile(file.parent, tuple(wanted), keys)
 
 
 def main() -> None:
-    if len(sys.argv) not in (2, 3) or sys.argv[2:] not in ([], ["--pip"]):
-        sys.exit("用法：python -m eavekit.site 配置文件 [--pip]")
+    more = sys.argv[2:]
+    if len(sys.argv) < 2 or more not in ([], ["--pip"]) and (len(more) != 2 or more[0] not in ("--get", "--web", "--new-key")):
+        sys.exit("用法：python -m eavekit.site 配置文件 [--pip | --get 文件夹 | --web package.json | --new-key 名字]")
     try:
         here = read(sys.argv[1])
-        if sys.argv[2:]:
+        if more == ["--pip"]:
             print(here.requirements(), end="")
+        elif more[:1] == ["--new-key"]:
+            print(f"钥匙写进了 {here.new_key(more[1])}。另外抄一份，放在这台服务器以外：丢了它，用它加密的东西就再也解不开")
+        elif more[:1] == ["--web"]:
+            if wrong := here.web_problems(Path(more[1])):
+                sys.exit("\n".join(wrong))
+            print("前端都是同一版")
+        elif more:
+            print(f"新下载 {len(here.get(Path(more[1])))} 个，哈希都对")
         elif wrong := here.problems():
             sys.exit("\n".join(wrong))
         else:
-            print(f"{len(here.wanted)} 个插件都对得上")
+            print(f"{sum(w.on for w in here.wanted)} 个插件都对得上")
     except (KitError, OSError, tomllib.TOMLDecodeError) as e:
         sys.exit(str(e))
 

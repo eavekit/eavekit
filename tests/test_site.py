@@ -1,7 +1,12 @@
 """站点的配置文件。"""
 
+import base64
+import hashlib
+import json
+import re
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -15,8 +20,8 @@ class Door(Plugin):
     name, title, protocol, version = "door_{n}", "门", "0.1", "0.1.0"
     settings = (Setting("door_wait", "等几秒", 5),)
 
-    def __init__(self, label="大门"):
-        self.label = label
+    def __init__(self, label="大门", key=""):
+        self.label, self.key = label, key
 '''
 
 
@@ -60,6 +65,65 @@ def test_local_plugin_with_settings_and_args(put, tmp_path):
 
 def test_off_is_not_made(put):
     assert site.read(put("b", '[plugins.NAME]\npath = "plugins/NAME"\non = false\n')).plugins() == []
+
+
+def test_official_list_and_what_the_site_changes(tmp_path):
+    base = site.official()
+    file = tmp_path / "site.toml"
+    file.write_text('official = true\n[plugins.mail]\nsettings = { mail_host = "x" }\n[plugins.backup]\non = false\n[plugins.door]\npath = "door"\n')
+    by = {w.name: w for w in site.read(file).wanted}
+    assert set(by) == {*base, "door"} and by["login"].on and by["login"].fixed and not by["sso"].on
+    assert by["mail"].on and by["mail"].version == base["mail"]["version"] and by["mail"].web == base["mail"]["web"]  # 写到了就是要，版本用名单里的
+    assert not by["backup"].on and site.read(file).fixed == {"login"}
+    file.write_text(f'official = true\n[plugins.mail]\nversion = "9.9.9"\nsha256 = "{"a" * 64}"\n')
+    mail = next(w for w in site.read(file).wanted if w.name == "mail")
+    assert mail.version == "9.9.9" and mail.web == ""  # 自己写了版本的，不混着用名单里的哈希
+
+
+def test_official_list_is_well_written():
+    for name, x in site.official().items():
+        assert len(x["sha256"]) == len(x["web"]) == 64 and isinstance(x["on"], bool) and x["version"].count(".") == 2, name
+
+
+def test_keys_are_made_once_and_handed_over(put, tmp_path):
+    here = site.read(put("g", '[plugins.NAME]\npath = "plugins/NAME"\nargs = { key = "secret:door_key" }\n[secrets]\ndoor_key = "file:keys/door"\nenv_key = "env:NOPE"\n'))
+    with pytest.raises(KitError, match="没有密钥 door_key"):
+        here.plugins()
+    made = here.new_key("door_key")
+    assert made.stat().st_mode & 0o777 == 0o600 and len(base64.b64decode(made.read_text())) == 32
+    assert here.plugins()[0].key == made.read_text() and here.kinds()["door_g"].name == "door_g"
+    with pytest.raises(KitError, match="不覆盖"):
+        here.new_key("door_key")
+    with pytest.raises(KitError, match="file:文件"):
+        here.new_key("env_key")
+
+
+def test_front_end_must_be_the_same_version(tmp_path):
+    (tmp_path / "site.toml").write_text(f'[plugins.notes]\nversion = "0.2.0"\nweb = "{"a" * 64}"\n')
+    here, file = site.read(tmp_path / "site.toml"), tmp_path / "package.json"
+    for text, fine in (("0.2.0", True), ("file:vendor/eavekit-notes-web-0.2.0.tgz", True), ("0.2.01", False), ("10.2.0", False), ("^0.1.0", False), (None, False)):
+        file.write_text(json.dumps({"dependencies": {"eavekit-notes-web": text} if text else {}}))
+        assert (here.web_problems(file) == []) == fine, text
+
+
+def test_downloads_are_checked(tmp_path, monkeypatch):
+    def write(sha):
+        (tmp_path / "site.toml").write_text(f'[plugins.notes]\nversion = "0.2.0"\nsha256 = "{sha}"\n')
+        return site.read(tmp_path / "site.toml")
+
+    asked = []
+
+    def run(args, **_):
+        asked.append(args)
+        (Path(args[args.index("-D") + 1]) / args[args.index("-p") + 1]).write_bytes(b"wheel")
+        return subprocess.CompletedProcess(args, 0)
+
+    monkeypatch.setattr(site.subprocess, "run", run)
+    good = hashlib.sha256(b"wheel").hexdigest()
+    assert write(good).get(tmp_path / "vendor") == ["eavekit_notes-0.2.0+eave-py3-none-any.whl"] and write(good).get(tmp_path / "vendor") == [] and len(asked) == 1
+    with pytest.raises(KitError, match="对不上"):
+        write("b" * 64).get(tmp_path / "vendor")
+    assert list((tmp_path / "vendor").iterdir()) == []
 
 
 def test_versions_must_match(tmp_path, dist):
@@ -115,3 +179,13 @@ def test_command_line(tmp_path, dist):
     assert "没写 sha256" in run(str(file), "--pip").stderr
     file.write_text("")
     assert run(str(file)).stdout == "0 个插件都对得上\n" and run().returncode == 1
+
+
+def test_the_page_lists_the_same_plugins():
+    """说明里的开关表和名单对得上。"""
+    root = Path(__file__).parent.parent
+    titles = dict(re.findall(r"^\[plugins\.(\w+)\]  # (.+?)：", (root / "eavekit/official.toml").read_text("utf-8"), re.M))
+    told = dict(re.findall(r"^\| (开|关) \| (.+) \|$", (root / "docs/site-file.md").read_text("utf-8"), re.M))
+    for way, on in (("开", True), ("关", False)):
+        want = {titles[n] for n, x in site.official().items() if x["on"] is on}
+        assert {re.sub("（.*）", "", x) for x in told[way].split("、")} == want
