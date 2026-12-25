@@ -397,3 +397,35 @@ def test_ask_tells_who_failed_and_undoes_only_that_one(site):
         assert db.scalars(select(rows.c.id)).all() == [2]
         with pytest.raises(KitError):
             kit.ask(db, "monitor.check")
+
+
+def test_declarations_may_be_properties_and_are_left_alone(site):
+    class Clean(Plugin):
+        name, protocol, keep = "clean", "0.1", 1
+        slots = {"monitor.checks": "look"}
+
+        @property
+        def tasks(self):
+            return (Task("清理", "sweep"),) if self.keep else ()
+
+        def sweep(self, db):
+            pass
+
+        def look(self, db):
+            return {}
+
+    plugin = Clean()
+    for kit in (Kit(site, [plugin]), Kit(site, [plugin])):
+        assert kit.tasks[0].run == plugin.sweep and kit.slot("monitor.checks", None) == [("clean", {})]
+    assert plugin.slots == {"monitor.checks": "look"}
+    plugin.keep = 0
+    assert kit.tasks == []
+
+
+def test_last_tasks_run_after_everything_else(site):
+    ran = []
+    send = make("send", tasks=(Task("发送", lambda db: ran.append("发送"), last=True),))
+    kit = Kit(site, [send, make("write", tasks=(Task("写", lambda db: ran.append("写")),))])
+    with site.session() as db:
+        kit.run_tasks(db)
+    assert ran == ["写", "发送"]

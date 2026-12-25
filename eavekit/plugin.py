@@ -52,6 +52,7 @@ class Task:
     name: str
     run: Callable[[Session], object] | str
     minutes: float = 1
+    last: bool = False  # 排在同一轮的最后，给要等别的任务写完再发送的用
 
 
 class Plugin:

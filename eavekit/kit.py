@@ -131,6 +131,9 @@ class _NoNotify:
     def send(self, *_: Any, **__: Any) -> int:
         return 0
 
+    def withdraw(self, *_: Any, **__: Any) -> tuple[int, int]:
+        return 0, 0
+
 
 _STAND_INS: dict[str, Any] = {"notify": _NoNotify()}
 
@@ -214,7 +217,8 @@ class Kit:
             now = set(self._services) - before
             if p.protocol and (now != set(p.provides)):
                 raise KitError(f"插件 {p.name} 声明提供 {'、'.join(p.provides) or '没有'}，实际给了 {'、'.join(sorted(now)) or '没有'}")
-            _bind(p)
+            for where, fn in (*p.slots.items(), *p.on.items(), *p.after.items(), *((x.name, x.run) for x in p.tasks)):
+                _method(p, fn, where)  # 名字写错了，启动时就说
 
     # ---------------- 汇总 ----------------
 
@@ -228,7 +232,7 @@ class Kit:
 
     @property
     def tasks(self) -> list[Task]:
-        return [x for p in self.plugins for x in p.tasks]
+        return sorted((replace(x, run=_method(p, x.run, x.name)) for p in self.plugins for x in p.tasks), key=lambda x: x.last)
 
     @property
     def tables(self) -> list[str]:
@@ -292,7 +296,7 @@ class Kit:
         protocol.known("位置", protocol.SLOTS, name)
         out = []
         for p in self.plugins:
-            if fn := p.slots.get(name):
+            if fn := _heard(p, "slots", name):
                 try:
                     out.append((p.name, fn(*args, **kw)))
                 except Exception:  # noqa: BLE001
@@ -306,7 +310,7 @@ class Kit:
         protocol.known("位置", protocol.SLOTS, name)
         out, failed = [], []
         for p in self.plugins:
-            if fn := p.slots.get(name):
+            if fn := _heard(p, "slots", name):
                 try:
                     with db.begin_nested():
                         got = fn(db, *args)
@@ -320,7 +324,7 @@ class Kit:
         """告诉别的插件发生了什么，例如文件的正文变了。按安装顺序调用，出错直接抛给调用方。"""
         protocol.known("事件", protocol.EVENTS, event)
         for p in self.plugins:
-            if fn := p.on.get(event):
+            if fn := _heard(p, "on", event):
                 fn(*args)
 
     def after(self, db: Session, event: str, *args: Any, wait: bool = False) -> None:
@@ -336,7 +340,7 @@ class Kit:
 
         def tell() -> None:
             for p in self.plugins:
-                if fn := p.after.get(event):
+                if fn := _heard(p, "after", event):
                     try:
                         with self.host.background() as mine:
                             fn(mine, *args)
@@ -472,21 +476,19 @@ class Kit:
                     db.rollback()
 
 
-def _bind(p: Plugin) -> None:
-    """声明里写成方法名的，换成接好 self 的方法。"""
+def _method(p: Plugin, fn: Any, where: str) -> Any:
+    """声明里写成方法名的，换成接好 self 的方法。用的时候才换，不改插件自己的东西，所以声明也可以写成属性。"""
+    if not isinstance(fn, str):
+        return fn
+    got = getattr(p, fn, None)
+    if not callable(got):
+        raise KitError(f"插件 {p.name} 的 {where} 写了方法 {fn}，但没有这个方法")
+    return got
 
-    def find(fn: Any, where: str) -> Any:
-        if not isinstance(fn, str):
-            return fn
-        got = getattr(p, fn, None)
-        if not callable(got):
-            raise KitError(f"插件 {p.name} 的 {where} 写了方法 {fn}，但没有这个方法")
-        return got
 
-    p.slots = {k: find(v, k) for k, v in p.slots.items()}
-    p.on = {k: find(v, k) for k, v in p.on.items()}
-    p.after = {k: find(v, k) for k, v in p.after.items()}
-    p.tasks = tuple(replace(t, run=find(t.run, t.name)) for t in p.tasks)
+def _heard(p: Plugin, kind: str, name: str) -> Any:
+    """插件在 slots、on、after 里给这个名字登记的函数，没有就是空。"""
+    return _method(p, getattr(p, kind).get(name), name)
 
 
 def _install(engine: Engine, p: Plugin, have: set[str]) -> None:

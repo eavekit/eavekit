@@ -1,7 +1,7 @@
 """宿主要实现的接口。插件只通过它用登录、权限、数据库和设置，不知道宿主是哪个站点。"""
 
 from collections.abc import Iterable
-from contextlib import AbstractContextManager
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -21,7 +21,7 @@ class Host:
     # 站点提供了哪些可选能力，插件在 needs 里写要用哪些，缺了启动时就报错：
     #   machine  会来领活的节点，见 machine()
     #   step_up  敏感操作前重新验证身份，见 step_up()
-    #   people   按编号查人、按权限找人，见 people()、who_can()
+    #   people   按编号查人、按权限找人，见 people()、who_can()、person()
     #   storage  给插件一个放文件的目录，见 data_dir()
     capabilities: frozenset[str] = frozenset()
 
@@ -85,6 +85,24 @@ class Host:
 
     def who_can(self, db: Session, perm: str) -> list[int]:
         """有这个权限、没停用的人的编号。"""
+        raise NotImplementedError
+
+    def person(self, db: Session, id: int) -> Any:
+        """把编号换成和 user() 给出的一样的人，好拿去问 can。停用的、没有的返回空。
+
+        给没有登录的入口用，例如点了邮件里签过名的按钮。只说明是谁，不说明他登录了。"""
+        raise NotImplementedError
+
+    def acting(self, user: Any) -> AbstractContextManager[None]:
+        """with host.acting(user)：里面的改动和操作记录记在这个人名下，出来就恢复。没有这种记录的站点什么也不做。"""
+        return nullcontext()
+
+    def page(self, path: str) -> str:
+        """站点里一个页面的完整网址，给邮件和推送用。path 以 / 开头，不含站点加的前缀。"""
+        raise NotImplementedError
+
+    def api(self, path: str) -> str:
+        """插件自己一个接口的完整网址，例如 /notes/3。前缀由站点补上。"""
         raise NotImplementedError
 
     def data_dir(self, plugin: str) -> Path:
