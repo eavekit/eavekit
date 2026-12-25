@@ -42,10 +42,12 @@ def content_terms(*parts: str | None) -> str:
     ini: set[str] = set()
     if lazy_pinyin is not None:
         for part in parts:
+            seen: set[str] = set()  # 同样的一句只转一次，表格、日志里常有大量重复
             for m in _TOKEN.finditer(plain(part or "")):
                 run = m.group(0)
-                if len(run) < 2 or not _HAN.match(run):
+                if len(run) < 2 or run in seen or not _HAN.match(run):
                     continue
+                seen.add(run)
                 pys = lazy_pinyin(run, style=Style.NORMAL, errors=lambda x: [""] * len(x))
                 if len(pys) != len(run):
                     continue

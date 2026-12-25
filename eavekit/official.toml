@@ -82,6 +82,12 @@ sha256 = "bf30a227cf9bfe78b21f04e5a9ee7ba32df8e5811c8d36151cef227a011e7b94"
 web = "4519acaa8e125f537944ec2a3a8cd1d36f53b47226a6abd696593450df895445"
 on = false
 
+[plugins.drive]  # 网盘：文件夹、历史版本、回收站、预览
+version = "0.1.2"
+sha256 = "99edf095e40c9fdd68330b7eb0729b29aa17aa3bd3904d9497b52189c0e5b72e"
+web = "465af2c5dbfc090c0c8e8118188d0f0428cd65de47d2d485d050a152da85ccc9"
+on = false
+
 [plugins.transfer]  # 快传：同一个网里的设备传文件
 version = "0.1.4"
 sha256 = "c76247f2f0db5778ba46c90654350f597d296b928130cf6f6c2ca42e14427f92"

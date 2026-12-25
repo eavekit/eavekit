@@ -27,6 +27,7 @@ PLUGINS = {
     "deploy": ("网站上线", "换上新做好的网站，能退回", "0.1.3", False, False),
     "visits": ("访问统计", "每天多少人来，不记名", "0.1.5", False, False),
     "search": ("检索", "一个框找遍全站，只给看得到的", "0.2.0", False, False),
+    "drive": ("网盘", "文件夹、历史版本、回收站、预览", "0.1.2", False, False),
     "transfer": ("快传", "同一个网里的设备传文件", "0.1.4", False, False),
 }
 TRY = '''
