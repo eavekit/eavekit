@@ -1,0 +1,117 @@
+"""检查工具自己的测试：好的插件过，坏的说得出哪里坏。运行要装 eavekit、pytest、httpx。"""
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).parent.parent
+sys.path += [str(ROOT / "tools"), str(ROOT / "examples")]
+
+import check  # noqa: E402
+
+DOC = "\n".join(f"## {h}\n" for h in check.HEADINGS)
+PLUGIN = '''
+from eavekit import Permission, Plugin, Setting, public
+from fastapi import APIRouter
+from sqlalchemy import Column, ForeignKey, Integer, MetaData, Table
+{top}
+meta = MetaData()
+Table("{table}", meta, Column("id", Integer, primary_key=True){column})
+
+class P(Plugin):
+    name = "{name}"
+    protocol = "0.1"
+    version = "0.2.0"
+    metadata = meta
+    settings = (Setting("{name}_max", "最多", 1),)
+    def routers(self):
+        r = APIRouter(prefix="/{name}")
+        r.get("/a", dependencies=[public("测试")])(lambda: 1)
+        return [r]
+'''
+
+
+@pytest.fixture
+def make(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(tmp_path))
+    made = []
+
+    def plugin(name, doc=DOC, table=None, column="", top=""):
+        folder = tmp_path / name
+        folder.mkdir()
+        (folder / "__init__.py").write_text(PLUGIN.format(name=name, table=table or f"{name}_items", column=column, top=top), "utf-8")
+        (folder / "api.py").write_text("X = 1\n")
+        (folder / "inner.py").write_text("X = 1\n")
+        if doc is not None:
+            (folder / "README.md").write_text(doc, "utf-8")
+        made.append(name)
+        return __import__(name).P()
+
+    yield plugin
+    for name in list(sys.modules):
+        if name.split(".")[0] in made:
+            del sys.modules[name]
+
+
+class Kit:
+    def __init__(self, *plugins):
+        self.plugins = plugins
+
+
+def full(name, table=None, note="", version="0.2.0"):
+    more = {"设置": f"| `{name}_max` | 最多 |\n", "接口": f"| `GET /{name}/a` | 公开 |\n", "数据表": f"| `{table or name + '_items'}` | {note} |\n", "升级记录": f"### {version}\n"}
+    return "\n".join(f"## {h}\n\n{more.get(h, '没有。')}" for h in check.HEADINGS)
+
+
+def test_example_is_clean():
+    from notes import kit
+    assert check.problems(kit) == []
+
+
+def test_good(make):
+    assert check.problems(Kit(make("good", full("good")))) == []
+
+
+def test_docs_and_code_must_agree(make):
+    doc = full("a").replace("a_max", "a_old").replace("0.2.0", "0.1.0")
+    assert check.problems(Kit(make("a", doc))) == ["a：说明的「设置」里没写 a_max", "a：说明的「设置」里有 a_old，代码里没有", "a：升级记录里没有 0.2.0 这一版"]
+    assert check.problems(Kit(make("b", None))) == ["b：没有说明 README.md"]
+    assert "标题不全" in check.problems(Kit(make("c", "## 做什么\n")))[0]
+
+
+def test_only_the_open_file_of_another_plugin(make):
+    base = make("base", full("base"))
+    ok = make("ok", full("ok"), top="from base.api import X\nfrom base import api")
+    assert check.problems(Kit(base, ok)) == []
+    bad = make("bad", full("bad"), top="from base.inner import X\nimport base")
+    assert [p.split("内部代码 ")[1] for p in check.problems(Kit(base, bad))] == ["base.inner.X", "base"]
+
+
+def test_tables(make):
+    old = make("old", full("old", table="files", note="沿用老表"), table="files")
+    assert check.problems(Kit(old)) == []
+    new = make("new", full("new", table="things"), table="things", column=', Column("u", Integer, ForeignKey("users.id"))')
+    assert check.problems(Kit(new)) == ["new：表 things 对别人的表建了外键 users.id", "new：表 things 不以插件名开头，沿用老表要在说明里写「沿用」"]
+
+
+def test_missing_route(make):
+    assert check.problems(Kit(make("a", full("a"))), {"a": ["GET /a/a", "GET /a/gone"]}) == ["a：少了接口 GET /a/gone"]
+
+
+def test_no_commit():
+    from notes import Session, engine
+    with Session(engine) as db:
+        with check.no_commit(db), pytest.raises(AssertionError, match="不能自己提交"):
+            db.commit()
+        db.commit()
+
+
+def test_command_line(tmp_path):
+    file = tmp_path / "api.json"
+    run = lambda *more: subprocess.run([sys.executable, "-W", "ignore", "../tools/check.py", "notes:kit", "--api", str(file), *more], cwd=ROOT / "examples", capture_output=True, text=True)  # noqa: E731
+    assert run("--save").returncode == 0 and json.loads(file.read_text())["notes"] == ["GET /notes/count", "POST /notes"]
+    file.write_text(json.dumps({"notes": ["GET /notes/old"]}))
+    done = run()
+    assert done.returncode == 1 and "少了接口 GET /notes/old" in done.stdout

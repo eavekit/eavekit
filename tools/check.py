@@ -1,0 +1,138 @@
+"""检查插件好不好维护，见协议第 13 节。只读代码和说明，不连数据库，不改文件。
+
+命令行：python tools/check.py 模块:kit [--api 接口清单.json] [--save]
+    例如在 examples 里：python ../tools/check.py notes:kit
+    --api 和以前存的接口清单比，少了就报错；加 --save 把现在的存进去
+测试里：assert check.problems(kit) == []
+"""
+import argparse
+import ast
+import importlib
+import json
+import re
+import sys
+from contextlib import contextmanager
+from pathlib import Path
+
+HEADINGS = ["做什么", "安装和开关", "依赖", "设置", "权限", "接口", "数据表", "停用和移除", "升级记录"]
+CODE = re.compile(r"`([^`]+)`")
+
+
+def home(plugin) -> tuple[Path, str]:
+    """插件的代码在哪：一个文件夹，或者单独一个文件。"""
+    name = type(plugin).__module__
+    file = Path(sys.modules[name].__file__)
+    return (file.parent, name) if file.name == "__init__.py" else (file, name)
+
+
+def readme(plugin) -> Path:
+    here, _ = home(plugin)
+    return here / "README.md" if here.is_dir() else here.with_suffix(".md")
+
+
+def sections(text: str) -> dict[str, str]:
+    parts = re.split(r"^## +(.+?) *$", text, flags=re.M)
+    return dict(zip(parts[1::2], parts[2::2]))
+
+
+def rows(text: str) -> set[str]:
+    """表格每一行第一格里用反引号括起来的字。"""
+    first = [line.split("|")[1] for line in text.splitlines() if line.startswith("|") and line.count("|") > 2]
+    return {m for cell in first for m in CODE.findall(cell)}
+
+
+def imports(here: Path, name: str):
+    """这个插件引用了哪些模块，返回 (文件, 模块的全名)。"""
+    for file in here.rglob("*.py") if here.is_dir() else [here]:
+        inside = [name, *file.relative_to(here).with_suffix("").parts] if here.is_dir() else name.split(".")
+        package = ".".join(inside).split(".")[:-1]
+        for node in ast.walk(ast.parse(file.read_text("utf-8"))):
+            if isinstance(node, ast.Import):
+                yield from ((file, a.name) for a in node.names)
+            elif isinstance(node, ast.ImportFrom):
+                base = package[:len(package) - node.level + 1] if node.level else []
+                module = ".".join([*base, *([node.module] if node.module else [])])
+                yield from ((file, f"{module}.{a.name}") for a in node.names)
+
+
+def routes(plugin) -> set[str]:
+    return {f"{m} {r.path}" for router in plugin.routers() for r in router.routes for m in (getattr(r, "methods", None) or ["WEBSOCKET"])}
+
+
+def problems(kit, api: dict[str, list[str]] | None = None) -> list[str]:
+    """有哪些不合要求的，空的就是都过了。"""
+    out = []
+    homes = {p.name: home(p)[1] for p in kit.plugins}
+    for p in kit.plugins:
+        def say(text, p=p):
+            out.append(f"{p.name}：{text}")
+
+        here, name = home(p)
+        for file, module in imports(here, name):
+            for other, theirs in homes.items():
+                if theirs != name and f"{module}.".startswith(f"{theirs}.") and not f"{module}.".startswith(f"{theirs}.api."):
+                    say(f"{file.name} 引用了插件 {other} 的内部代码 {module}")
+
+        mine, doc = routes(p), readme(p)
+        tables = dict(p.metadata.tables) if p.metadata is not None else {}
+        for gone in sorted(set((api or {}).get(p.name, [])) - mine):
+            say(f"少了接口 {gone}")
+        for table in tables.values():
+            for key in table.foreign_keys:
+                if key.target_fullname.rsplit(".", 1)[0] not in tables:
+                    say(f"表 {table.name} 对别人的表建了外键 {key.target_fullname}")
+        if not doc.is_file():
+            say(f"没有说明 {doc.name}")
+            continue
+        parts = sections(doc.read_text("utf-8"))
+        if [h for h in parts if h in HEADINGS] != HEADINGS:
+            say("说明的标题不全或次序不对，要有：" + "、".join(HEADINGS))
+            continue
+        for title, want in {"设置": {s.key for s in p.settings}, "权限": {x.key for x in p.permissions}, "接口": mine, "数据表": set(tables)}.items():
+            told = rows(parts[title])
+            for key in sorted(want - told):
+                say(f"说明的「{title}」里没写 {key}")
+            for key in sorted(told - want):
+                say(f"说明的「{title}」里有 {key}，代码里没有")
+        for table in tables:
+            row = next((x for x in parts["数据表"].splitlines() if f"`{table}`" in x), "")
+            if not table.startswith(p.name) and "沿用" not in row:
+                say(f"表 {table} 不以插件名开头，沿用老表要在说明里写「沿用」")
+        version = getattr(p, "version", "")
+        if version and not re.search(rf"^### +{re.escape(version)}\b", parts["升级记录"], re.M):
+            say(f"升级记录里没有 {version} 这一版")
+    return out
+
+
+@contextmanager
+def no_commit(db):
+    """测试里包住别人会调用的函数：自己提交或回滚就报错。"""
+    def refuse(*_):
+        raise AssertionError("被别的插件调用的函数不能自己提交或回滚，由调用的一方来")
+
+    db.commit = db.rollback = refuse
+    try:
+        yield db
+    finally:
+        del db.commit, db.rollback
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="检查插件好不好维护")
+    parser.add_argument("kit", help="模块:变量，例如 notes:kit")
+    parser.add_argument("--api", type=Path, help="接口清单存在哪")
+    parser.add_argument("--save", action="store_true", help="把现在的接口存进清单")
+    args = parser.parse_args()
+    sys.path.insert(0, "")
+    module, _, name = args.kit.partition(":")
+    kit = getattr(importlib.import_module(module), name or "kit")
+    old = json.loads(args.api.read_text("utf-8")) if args.api and args.api.is_file() else None
+    found = problems(kit, old)
+    print("\n".join(found) or f"{len(kit.plugins)} 个插件都过了")
+    if args.save and args.api:
+        args.api.write_text(json.dumps({p.name: sorted(routes(p)) for p in kit.plugins}, ensure_ascii=False, indent=2) + "\n", "utf-8")
+    return bool(found)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

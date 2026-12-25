@@ -26,6 +26,7 @@ def trim(db):
 class Notes(Plugin):
     name = "notes"
     title = "便签"
+    version = "0.1.0"
     protocol = "0.1"
     metadata = meta
     migrations = (Migration("welcome", welcome, new_site=True),)

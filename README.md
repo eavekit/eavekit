@@ -7,15 +7,20 @@
 | 文件 | 内容 |
 |---|---|
 | [PROTOCOL.md](PROTOCOL.md) | 协议全文，现在是 0.1。每节都标着「已定」或「草稿」 |
-| [examples/notes.py](examples/notes.py) | 最小的插件和站点，一个文件就能跑 |
-| [examples/notes.js](examples/notes.js) | 同一个插件的前端一半 |
+| [docs/start.md](docs/start.md) | 怎么开始 |
+| [docs/write-a-plugin.md](docs/write-a-plugin.md) | 怎么写一个插件 |
+| [docs/connect-a-site.md](docs/connect-a-site.md) | 站点怎么接 |
+| [docs/upgrade.md](docs/upgrade.md) | 怎么升级 |
+| [docs/plugin-readme.md](docs/plugin-readme.md) | 插件的说明怎么写 |
+| [examples/](examples/) | 便签：最小的插件和站点，带说明和前端一半 |
+| [tools/check.py](tools/check.py) | 检查插件好不好维护，放进测试里用 |
 | [CHANGELOG.md](CHANGELOG.md) | 每一版协议改了什么 |
 
-## 从哪看起
+例子只用「已定」的部分。「草稿」的部分框架代码还没有，先照它划边界、定函数，不要等它自动生效。
 
-- 写插件：第 3 到 7 节，然后抄一遍例子。
-- 给站点装插件：第 9 到 11 节。
-- 想知道该不该拆成插件：第 2 节。
-- 担心安全：第 12 节。
+## 检查
 
-例子只用「已定」的部分。「草稿」的部分代码还没有，写进来是为了先试，别照着写正式的插件。
+```bash
+cd examples && python ../tools/check.py notes:kit
+pytest
+```
