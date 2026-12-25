@@ -52,7 +52,7 @@ app.include_router(kit.router(), prefix="/api")
 
 ## 邻里公约
 
-规矩都在[协议](PROTOCOL.md)里，现在是 0.1，每节标着「已定」「试用」或「草稿」。每一版改了什么，看 [CHANGELOG](CHANGELOG.md)。
+规矩都在[协议](PROTOCOL.md)里，现在是 0.1，按主题分成七篇，每一段标着「已定」「试用」或「草稿」。每一版改了什么，看 [CHANGELOG](CHANGELOG.md)。
 
 自己的东西自己带，自己的表自己管，要走也写清楚怎么走。
 

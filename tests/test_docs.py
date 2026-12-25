@@ -17,7 +17,7 @@ from eavekit import Host, Kit, Plugin, check, icon
 
 ROOT = Path(__file__).parent.parent
 sys.path.append(str(ROOT / "examples"))
-PAGES = [ROOT / "README.md", ROOT / "PROTOCOL.md", ROOT / "CHANGELOG.md", *sorted((ROOT / "docs").glob("*.md")), *sorted((ROOT / "examples").glob("*.md"))]
+PAGES = [ROOT / "README.md", ROOT / "PROTOCOL.md", ROOT / "CHANGELOG.md", *(p for where in ("protocol", "docs", "examples") for p in sorted((ROOT / where).glob("*.md")))]
 FENCE = re.compile(r"^(`{3,})(\w*)\n(.*?)^\1$", re.M | re.S)
 PIECE = "<!-- 片段 -->\n"  # 写在前面，说明这一段单独跑不了
 
@@ -84,6 +84,16 @@ def test_links_are_there(page):
         if not to.exists() or anchor and anchor not in anchors(to):
             bad.append(link[0] or link[1])
     assert bad == []
+
+
+def test_protocol_is_whole():
+    """拆成几篇以后，每一节只在一处，节号连着，总入口指得到每一篇，每一段都标着状态。"""
+    index, parts = ROOT / "PROTOCOL.md", sorted((ROOT / "protocol").glob("*.md"))
+    numbers = [int(n) for p in (index, *parts) for n in re.findall(r"^## (\d+)\. ", prose(p), re.M)]
+    assert sorted(numbers) == list(range(1, 17))
+    assert [p.name for p in parts if f"](protocol/{p.name})" not in prose(index)] == []
+    bare = [h for p in parts for h in re.findall(r"^### (.+)$", prose(p), re.M) if not re.search(r"（(已定|试用|草稿)）$", h)]
+    assert bare == []
 
 
 def named(section: str) -> set[str]:

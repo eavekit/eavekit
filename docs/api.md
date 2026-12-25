@@ -221,6 +221,6 @@ from eavekit import check, icon, testing
 
 菜单每项要有 `path`、`title`、`component`，其余字段原样交给站点。
 
-站点的 `host` 除了 `api` 和 `can`，还可以给插件的小块用：`go(path)` 打开一页，`say(text)` 闪一条提示，`saveSetting(key, value)` 存一项设置，`changed(prefix)` 这个开头的地址存成功过几次。都不是必须的，写法见协议第 10 节。
+站点的 `host` 除了 `api` 和 `can`，还可以给插件的小块用：`go(path)` 打开一页，`say(text)` 闪一条提示，`saveSetting(key, value)` 存一项设置，`changed(prefix)` 这个开头的地址存成功过几次。都不是必须的，写法见[协议第 10 节](../protocol/web.md#放在界面的哪里试用)。
 
 另一个文件 `eavekit-web/block.js` 导出 `Block` 组件，把一块包起来：坏了不连累别的，出错时发 `failed`。没有样式，要 Vue，不用它的站点不引。

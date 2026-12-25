@@ -224,7 +224,7 @@ export const kit = createKit({
 })
 ```
 
-把 `kit.menus` 交给站点的路由和侧栏。页面自己写，用自己的样式。插件还带了能放在侧边栏、首页这些位置的小块的，用 `kit.arrange` 摆，见[做法](cookbook.md#前端让一块能放在几个地方)。`api` 和 `can` 要做到什么，见[协议第 10 节](../PROTOCOL.md#10-前端已定)。
+把 `kit.menus` 交给站点的路由和侧栏。页面自己写，用自己的样式。插件还带了能放在侧边栏、首页这些位置的小块的，用 `kit.arrange` 摆，见[做法](cookbook.md#前端让一块能放在几个地方)。`api` 和 `can` 要做到什么，见[协议第 10 节](../protocol/web.md#10-前端)。
 
 插件的图标嵌进页面之前，用 `eavekit.icon.of(插件)` 取，它会按白名单过滤一遍。
 
