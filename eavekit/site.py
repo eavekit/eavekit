@@ -18,7 +18,8 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-from .errors import KitError
+from . import settings
+from .errors import KitError, Refuse
 from .plugin import Plugin
 
 GROUP = "eavekit.plugins"
@@ -63,6 +64,12 @@ class SiteFile:
                     raise KitError(f"配置里写的是 {w.name}，代码里叫 {plugin.name}")
                 if lost := sorted(set(w.settings) - {s.key for s in plugin.settings}):
                     raise KitError(f"插件 {w.name} 没有设置 {'、'.join(lost)}")
+                for s in plugin.settings:
+                    if s.key in w.settings:
+                        try:
+                            settings.clean(s, w.settings[s.key])
+                        except Refuse as e:
+                            raise KitError(f"配置文件里 {w.name} 的设置 {s.key} 不对：{e.detail}") from None
                 out.append(plugin)
         return out
 

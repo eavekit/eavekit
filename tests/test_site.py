@@ -87,7 +87,8 @@ def test_mistakes_are_told(tmp_path, text, why):
 
 
 def test_more_mistakes(put, tmp_path):
-    for n, text, points, why in (("c", 'path = "plugins/NAME"\nsettings = { nope = 1 }', True, "没有设置 nope"), ("d", 'path = "plugins/NAME"', False, "没说自己的类在哪"),
+    for n, text, points, why in (("f", 'path = "plugins/NAME"\nsettings = { door_wait = "很久" }', True, "door_wait 不对：等几秒要填整数"),
+                                 ("c", 'path = "plugins/NAME"\nsettings = { nope = 1 }', True, "没有设置 nope"), ("d", 'path = "plugins/NAME"', False, "没说自己的类在哪"),
                                  ("e", 'path = "nowhere"', True, "pyproject.toml")):
         with pytest.raises(KitError, match=why):
             site.read(put(n, f"[plugins.NAME]\n{text}\n", points)).plugins()
