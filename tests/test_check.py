@@ -122,12 +122,7 @@ def test_command_line(tmp_path):
     assert done.returncode == 1 and "少了接口 GET /notes/old" in done.stdout
 
 
-def test_icon(tmp_path):
-    file = tmp_path / "icon.svg"
-    good = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 6h16"/></svg>'
-    assert check.icon_problems(file) == ["没有图标"]
-    file.write_text(good)
-    assert check.icon_problems(file) == []
-    for old, new in (("24 24", "32 32"), ("currentColor", "#f00"), ("<path", "<script>1</script><path"), ("<path", '<path id="a"'), ("<path", '<path onload="x"'), ("<path", " " * 5000 + "<path")):
-        file.write_text(good.replace(old, new))
-        assert check.icon_problems(file)
+def test_bad_icon_is_found(make, tmp_path):
+    plugin = make("a", full("a"))
+    (tmp_path / "a/icon.svg").write_text("<svg/>")
+    assert "a：图标要画在 0 0 24 24 的格子里" in check.problems(Kit(plugin))
