@@ -9,10 +9,11 @@ EAVE_PLUGINS=eavekit_notes:Notes uvicorn mysite:app
 import importlib
 import os
 
-from eavekit import Host, Kit
 from fastapi import Depends, FastAPI, Header, HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
+
+from eavekit import Host, Kit
 
 engine = create_engine(os.environ.get("EAVE_DB", "sqlite:///site.db"))
 
