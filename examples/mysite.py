@@ -16,10 +16,10 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from eavekit import Host, Kit
+from eavekit import Host, Kit, on_sqlite
 
 log = logging.getLogger(__name__)
-engine = create_engine(os.environ.get("EAVE_DB", "sqlite:///site.db"))
+engine = on_sqlite(create_engine(os.environ.get("EAVE_DB", "sqlite:///site.db")))
 
 
 class Me:
@@ -63,8 +63,7 @@ kit = Kit(Site(), [load(x) for x in os.environ.get("EAVE_PLUGINS", "").split(","
 def clock(done: threading.Event):
     while not done.wait(60):
         try:
-            with Site().session() as db:
-                kit.run_tasks(db)
+            kit.tick()  # 每个任务各跑各的，慢的不耽误别的
         except Exception:  # 一次出错不能把线程带走，不然以后都不跑了
             log.exception("这一轮定时没有跑成")
 
@@ -80,8 +79,8 @@ async def life(_):
         yield
     finally:
         done.set()
-        ticking.join(timeout=30)
-        kit.stop()
+        kit.stop(patience=8)  # 容器默认只等 10 秒
+        ticking.join(timeout=1)
 
 
 app = FastAPI(lifespan=life)

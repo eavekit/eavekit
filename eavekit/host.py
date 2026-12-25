@@ -1,13 +1,57 @@
 """宿主要实现的接口。插件只通过它用登录、权限、数据库和设置，不知道宿主是哪个站点。"""
 
+import logging
+import re
 from collections.abc import Iterable
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from sqlalchemy import TextClause, TextualSelect, event
 from sqlalchemy.engine import Engine
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import FromStatement, Session
+
+log = logging.getLogger("eavekit")
+_WROTE = "eavekit.wrote"
+_NOTE = re.compile(r"\s+|--[^\n]*(\n|$)|/\*.*?\*/|\(", re.S)  # 开头的空白、注释和括号
+_READS = re.compile(r"(select|show|values|pragma|set)\b", re.I)
+_MAYBE = re.compile(r"(with|explain)\b(?!.*\b(insert|update|delete|merge)\b)", re.I | re.S)
+
+
+def _writes(statement: Any) -> bool:
+    while isinstance(statement, FromStatement | TextualSelect):
+        statement = statement.element
+    if not isinstance(statement, TextClause):
+        return bool(getattr(statement, "is_dml", False) or getattr(statement, "is_ddl", False))
+    text = statement.text
+    while m := _NOTE.match(text):
+        text = text[m.end():]
+    return not (_READS.match(text) or _MAYBE.match(text))
+
+
+@event.listens_for(Session, "do_orm_execute")
+def _executed(state: Any) -> None:
+    """db.execute(insert(...)) 这样写的，db.new 里看不见，要自己记。"""
+    if _writes(state.statement):
+        state.session.info[_WROTE] = True
+
+
+@event.listens_for(Session, "after_flush")
+def _flushed(db: Session, _: Any) -> None:
+    db.info[_WROTE] = True
+
+
+@event.listens_for(Session, "after_transaction_end")
+def _over(db: Session, transaction: Any) -> None:
+    if transaction.parent is None:
+        db.info.pop(_WROTE, None)
+
+
+def unsaved(db: Session) -> bool:
+    """这次事务里写过东西，还没提交。认不出的 SQL 文字算写过。"""
+    return bool(db.new or db.dirty or db.deleted or db.info.get(_WROTE))
 
 
 @dataclass(frozen=True)
@@ -67,6 +111,10 @@ class Host:
         插件随时会调，也可能正开着事务，所以要从内存里读，不能在这里连数据库。"""
         return default
 
+    def now(self) -> datetime:
+        """站点所在时区的现在，带时区。写了固定钟点的任务按它算；服务器时区和站点不一样时要改写。"""
+        return datetime.now().astimezone()
+
     def client_ip(self, request: Any) -> str:
         return request.client.host if request.client else ""
 
@@ -98,8 +146,10 @@ class Host:
         return nullcontext()
 
     def page(self, path: str) -> str:
-        """站点里一个页面的完整网址，给邮件和推送用。path 以 / 开头，不含站点加的前缀。"""
-        raise NotImplementedError
+        """站点里一个页面的完整网址，给邮件和推送用。path 以 / 开头，不含站点加的前缀。
+
+        站点没配网址时返回空文字，用的一方就不带链接。"""
+        return ""
 
     def api(self, path: str) -> str:
         """插件自己一个接口的完整网址，例如 /notes/3。前缀由站点补上。"""
@@ -110,7 +160,13 @@ class Host:
         raise NotImplementedError
 
     def release(self, db: Session) -> None:
-        """要等很久的外部调用之前，把数据库连接还回去。"""
-        if db.in_transaction() and not (db.new or db.dirty or db.deleted):
-            db.commit()
+        """要等很久的外部调用之前，把数据库连接还回去。这次事务里写过东西的不还，也不替你提交，记一条警告。
+
+        bulk_insert_mappings、bulk_save_objects 和直接在 db.connection() 上写的看不出来，会被一起提交，先自己提交。"""
+        if not db.in_transaction():
+            return
+        if unsaved(db):
+            log.warning("还有没提交的改动，数据库连接没有还回去：先提交，再等外面", stack_info=True)
+            return
+        db.commit()
 

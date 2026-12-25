@@ -38,7 +38,11 @@ def look(text: str) -> tuple[str, list[str]]:
         return "", ["不是完整的 SVG"]
     bad: list[str] = []
 
-    def write(node: ET.Element, top: bool) -> str:
+    def write(node: ET.Element, depth: int = 0) -> str:
+        top = depth == 0
+        if depth > 20:
+            bad.append("套得太深")
+            return ""
         tag = node.tag.removeprefix(f"{{{SVG}}}") if isinstance(node.tag, str) else "?"
         if tag not in SHAPES or (tag == "svg") != top:
             bad.append(f"不许有 {tag}")
@@ -52,10 +56,10 @@ def look(text: str) -> tuple[str, list[str]]:
                 bad.append(f"{tag} 上不许写 {key}" if rule is None else f"{tag} 的 {key} 写得不对")
             else:
                 attrs += f' {key}="{value}"'
-        inside = "".join(write(child, False) for child in node)
+        inside = "".join(write(child, depth + 1) for child in node)
         return f"<{tag}{f' xmlns=\"{SVG}\"' if top else ''}{attrs}>{inside}</{tag}>"
 
-    out = write(root, True)
+    out = write(root)
     if root.get("viewBox") != "0 0 24 24":
         bad.append("要画在 0 0 24 24 的格子里")
     if "currentColor" not in text:

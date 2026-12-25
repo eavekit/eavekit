@@ -90,8 +90,14 @@ def problems(kit, api: dict[str, list[str]] | None = None) -> list[str]:
             for other, theirs in homes.items():
                 if theirs != name and f"{module}.".startswith(f"{theirs}.") and not f"{module}.".startswith(f"{theirs}.api."):
                     say(f"{file.name} 引用了插件 {other} 的内部代码 {module}")
+            top, *rest = module.split(".")  # 插件自己的测试里只装了自己，别的插件只能从包名认
+            if top.startswith("eavekit_") and top != name.split(".")[0] and top not in homes.values() and rest[:1] != ["api"]:
+                say(f"{file.name} 引用了别的插件的内部代码 {module}")
 
         mine, doc = routes(p), written(p)
+        here_paths = {x.split(" ", 1)[1] for x in mine}
+        for path in sorted({*p.polls, *(x for _, x in p.large_bodies)} - here_paths):
+            say(f"polls 或 large_bodies 里的 {path} 不是它的接口")
         tables = dict(p.metadata.tables) if p.metadata is not None else {}
         for gone in sorted(set((api or {}).get(p.name, [])) - mine):
             say(f"少了接口 {gone}")

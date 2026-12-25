@@ -110,8 +110,7 @@ kit.prepare()
 def clock(done):
     while not done.wait(60):
         try:
-            with Session(engine) as db:
-                kit.run_tasks(db)
+            kit.tick()  # 每个任务各跑各的，慢的不耽误别的
         except Exception:
             log.exception("这一轮定时没有跑成")
 
@@ -126,8 +125,8 @@ async def life(_):
         yield
     finally:
         done.set()
-        ticking.join(timeout=30)
-        kit.stop()
+        kit.stop(patience=8)  # 容器默认只等 10 秒
+        ticking.join(timeout=1)
 
 
 app = FastAPI(lifespan=life)
@@ -135,6 +134,8 @@ app.include_router(kit.router(), prefix="/admin/api")
 ```
 
 `clock` 里的 `try` 不能省。数据库断一下，线程就没了，以后都不跑，页面上还看不出来。
+
+`kit.stop(patience=8)` 是等手上的活最多 8 秒。先停它，`tick` 就不再等，线程很快结束。任务常常要跑更久的，把容器的时限（Compose 里是 `stop_grace_period`）和 `patience` 一起放长。
 
 现在只保证一个进程时是对的。开几个进程，定时任务会各跑一遍。
 

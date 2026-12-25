@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -23,12 +23,22 @@ class Permission:
 
 @dataclass(frozen=True)
 class Setting:
-    """插件用 host.setting(key) 读。default 必须写，类型由它决定，只能是布尔、数字或文字。"""
+    """插件用 host.setting(key) 读。default 必须写，类型由它决定，只能是布尔、数字或文字。
+
+    存着的值不合 choices、least、most 时，读到的是默认值；设置页存之前用 kit.clean_setting 核对。"""
 
     key: str
     name: str
     default: Any = None
     help: str = ""
+    unit: str = ""  # 单位，只用来显示，例如「天」
+    group: str = ""  # 建议放在设置页的哪一组
+    choices: Sequence[Any] = ()  # 只能是这几个
+    least: float | None = None
+    most: float | None = None
+    many: bool = False  # 用逗号隔开的多项。存的仍是一串文字，host.setting 读到的是拆好的列表
+    secret: bool = False  # 保密的：页面上只显示填没填，不进日志和接口，由站点用 vault 加密存
+    careful: Sequence[Any] | bool = ()  # 改成这里面的值要重新验证身份，True 是怎么改都要
 
 
 @dataclass(frozen=True)
@@ -53,11 +63,45 @@ class Task:
     run: Callable[[Session], object] | str
     minutes: float = 1
     last: bool = False  # 排在同一轮的最后，给要等别的任务写完再发送的用
+    at: str = ""  # 每天的钟点，例如 "08:00"，按 host.now() 的时间算。写了它就不看 minutes
+
+
+@dataclass(frozen=True)
+class Shown:
+    """一个对象给人看的样子。gone 是取不到：对方停用了，或者出了错。"""
+
+    title: str
+    link: str = ""
+    gone: bool = False
+
+
+@dataclass(frozen=True)
+class Kind:
+    """插件有的一种对象，别的插件可以指着它，例如评论指着任务 12。键全站唯一，会存进数据库，发布后不改。
+
+    look(db, user, 编号们) -> {编号: Shown}，只返回这个人看得到的。"""
+
+    key: str
+    name: str
+    look: Callable[[Session, Any, Collection[int]], Mapping[int, Shown]] | str
+
+
+@dataclass(frozen=True)
+class Command:
+    """命令行里的一个动作，站点把它挂成「插件名 动作」。run(args) 返回空或 0 是成功。
+
+    options(parser) 往里加参数，parser 是 argparse 的。"""
+
+    name: str
+    help: str
+    run: Callable[[Any], int | None] | str
+    options: Callable[[Any], object] | str | None = None
 
 
 class Plugin:
     name: str = ""  # 英文短名，全站唯一，也用作迁移记录的前缀
     title: str = ""
+    version: str = ""  # 插件自己的版本，例如 "1.2.0"
     protocol: str = ""  # 最少要哪一版插件协议，例如 "0.1"。不写的按旧写法对待，以后不再接受
     requires: Sequence[str] = ()  # 依赖的其他插件
     needs: Sequence[str] = ()  # 必须有的能力，站点给的见 Host.capabilities，别的插件给的见它的 provides
@@ -69,8 +113,10 @@ class Plugin:
     settings: Sequence[Setting] = ()
     migrations: Sequence[Migration] = ()
     tasks: Sequence[Task] = ()
+    kinds: Sequence[Kind] = ()  # 别人可以指着的对象
+    commands: Sequence[Command] = ()  # 命令行里的动作
     # 往公共位置放东西：位置名 → 函数。参数由放这个位置的一方约定，例如审批页的待办、项目页的页签、监控的队列数
-    # 这里和 on、after、tasks 里的函数，都可以写成自己方法的名字，这样能用到 self，不用模块级的状态
+    # 这里和 on、after、tasks、kinds、commands 里的函数，都可以写成自己方法的名字，这样能用到 self，不用模块级的状态
     slots: Mapping[str, Callable[..., Any] | str] = {}
 
     # 别的插件发生了什么就跟着做：事件名 → 函数。和发出的一方在同一个事务里，出错会让对方也失败

@@ -316,7 +316,7 @@ app.include_router(kit.router())
 assert TestClient(app, headers={"x-key": "owner"}).post("/ear", json={"text": "abc"}).json() == {"before": 0, "heard": "cba"}
 ```
 
-- 先把改动提交好再还。用 `insert()` 这类语句直接写、还没提交的，会被一起提交。
+- 先把改动提交好再还。用 `insert()` 这类语句直接写、还没提交的，框架看得出来：不提交，连接也不还，日志里记一条警告；用 `eavekit.testing` 测时直接报错。`bulk_insert_mappings` 这类老写法和直接在 `db.connection()` 上写的看不出来，会被一起提交。
 - 等的时候别人可能改了数据，回来以后要重新核对。
 - 挂很久的长轮询，用 `host.short_user()`，不用 `host.db()`。
 

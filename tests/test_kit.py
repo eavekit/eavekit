@@ -320,7 +320,7 @@ def test_settings_follow_the_declaration(caplog):
     assert (host.setting("on"), host.setting("n"), host.setting("x")) == (False, 4, 1.0) and not caplog.records  # 清空的数字当没填
     stored.update(on="也许", n="2.5", x="nan")
     for _ in range(3):
-        assert (host.setting("on"), host.setting("n"), host.setting("x")) == (True, 4, 1.0)  # 看不懂用默认值
+        assert (host.setting("on"), host.setting("n"), host.setting("x")) == (False, 4, 1.0)  # 看不懂的开关当关，别的用默认值
     assert len(caplog.records) == 3  # 每个只记一次
     stored.update(n=2.5)
     assert host.setting("n") == 2.5  # 站点给的数字不动

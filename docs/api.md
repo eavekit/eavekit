@@ -3,8 +3,8 @@
 名字、参数和一句话。规矩和道理在[协议](../PROTOCOL.md)，成段的例子在[常用写法](cookbook.md)。
 
 ```python
-from eavekit import PROTOCOL, Host, Kit, KitError, Migration, Permission, Person, Plugin, Refuse, Setting, Task, public
-from eavekit import check, icon
+from eavekit import PROTOCOL, Command, Host, Kind, Kit, KitError, Migration, Permission, Person, Plugin, Refuse, Setting, Shown, Task, TaskState, on_sqlite, public
+from eavekit import check, icon, testing
 ```
 
 ## Plugin
@@ -15,6 +15,7 @@ from eavekit import check, icon
 |---|---|
 | `name` | 英文短名，全站唯一，发布后不改 |
 | `title` | 给人看的名字 |
+| `version` | 插件自己的版本，例如 `"0.1.0"`，`eavekit.check` 拿它核对升级记录 |
 | `protocol` | 用的协议版本，`"0.1"` |
 | `requires` | 必须装着的别的插件 |
 | `needs` | 必须有的能力，缺了启动报错 |
@@ -25,6 +26,8 @@ from eavekit import check, icon
 | `permissions` | 一串 `Permission` |
 | `settings` | 一串 `Setting` |
 | `tasks` | 一串 `Task` |
+| `kinds` | 一串 `Kind`，别的插件可以指着的对象 |
+| `commands` | 一串 `Command`，命令行里的动作 |
 | `slots` | 往公共位置放东西，`{位置: 函数}` |
 | `on` | 跟着事件做，在同一个事务里，`{事件: 函数}` |
 | `after` | 对方提交成功以后做，`{事件: 函数}`，函数先收到一个新会话 |
@@ -37,21 +40,34 @@ from eavekit import check, icon
 | `start()` | 服务启动，表已经建好 |
 | `stop()` | 服务关闭，和 `start` 成对 |
 
-`tasks`、`slots`、`on`、`after` 里的函数可以写成自己方法的名字。插件自己的版本写成 `version = "0.1.0"`，`eavekit.check` 拿它核对升级记录。
+`tasks`、`slots`、`on`、`after`、`kinds`、`commands` 里的函数可以写成自己方法的名字。
 
 ## 声明用的小东西
 
 | 名字 | 内容 |
 |---|---|
 | `Permission(key, name, group="")` | 权限点 |
-| `Setting(key, name, default, help="")` | 设置。默认值决定类型，只能是布尔、数字或文字 |
-| `Task(name, run, minutes=1, last=False)` | 定时任务，自己提交。`last` 排在同一轮最后 |
+| `Setting(key, name, default, help="", unit="", group="", choices=(), least=None, most=None, many=False, secret=False, careful=())` | 设置。默认值决定类型，只能是布尔、数字或文字。后面几样见下表 |
+| `Task(name, run, minutes=1, last=False, at="")` | 定时任务，自己提交。`last` 排在同一轮最后；`at="08:00"` 每天到点跑一次，不看 `minutes`，失败了隔 10 分钟再试，最多再试 3 次 |
+| `TaskState(name, running, started, seconds, error, failed)` | `kit.task_states` 里的一项：最近一次何时跑、多久、出了哪种错、连着失败几次 |
+| `Kind(key, name, look)` | 一种对象。`look(db, user, 编号们)` 返回 `{编号: Shown}`，只给这个人看得到的 |
+| `Shown(title, link="", gone=False)` | 一个对象给人看的样子，`gone` 是取不到 |
+| `Command(name, help, run, options=None)` | 命令行动作。`run(args)` 返回空或 0 是成功，`options(parser)` 加参数 |
 | `Migration(key, run, when="migrate", new_site=False)` | 升级步骤，不用提交。`when="start"` 等旧版停了再做，`new_site=True` 新装也做 |
 | `Person(id, name, active=True)` | `host.people` 返回的人 |
 | `Refuse(why, status=400)` | 业务上做不成，`why` 直接给人看 |
 | `public(why)` | 标明接口公开，放进 `dependencies=[...]` |
 | `KitError` | 装得不对，启动时抛，见[报错对照](troubleshooting.md) |
 | `PROTOCOL` | 框架的协议版本，`(0, 1)` |
+| `on_sqlite(engine)` | 用 SQLite 的站点包住 `create_engine(...)`，不然保存点撤不干净 |
+
+`Setting` 后面几样都可以不写：
+
+- `unit` 单位，`group` 放在设置页哪一组，只管显示。
+- `choices` 只能选这几个，`least`、`most` 是数字的范围。存着的不合要求，读到默认值。
+- `many=True` 是用逗号隔开的多项，存的是文字，读到的是列表。
+- `secret=True` 是保密的：页面上只显示填没填，默认值只能是空文字，站点要有 `vault`。
+- `careful` 是改成哪些值要重新验证身份，`True` 是怎么改都要。
 
 ## Host
 
@@ -68,10 +84,11 @@ from eavekit import check, icon
 | `setting(key, default=None)` | 要能改设置就写 | 从内存读。不写就一直是默认值 |
 | `short_user(*perms)` | 人多时写 | 查完就还连接，给长轮询用。默认同 `user` |
 | `background()` | 有单独的连接池就写 | 后台用的会话。默认同 `session` |
+| `now()` | 服务器和站点时区不同就写 | 站点时区的现在，写了 `at` 的任务按它算 |
 | `client_ip(request)` | 有反向代理就写 | 来的是哪个地址 |
 | `audit(db, user, action, target="", detail="", request=None)` | 有操作记录就写 | 记一条，跟着对方的事务提交 |
 | `notify(db, user_ids, kind, title, body="", link="")` | 有通知就写 | 给人发通知，跟着对方的事务提交 |
-| `release(db)` | 一般不写 | 等外部之前把连接还回去 |
+| `release(db)` | 一般不写 | 等外部之前把连接还回去。有没提交的改动就不还，记一条警告 |
 | `step_up(db, request, user, what)` | 有 `step_up` 就写 | 最近验证过就放行，不然抛错 |
 | `people(db, ids)` | 有 `people` 就写 | 按编号查人，返回 `{编号: Person}` |
 | `who_can(db, perm)` | 有 `people` 就写 | 谁有这个权限，返回编号 |
@@ -79,7 +96,7 @@ from eavekit import check, icon
 | `acting(user)` | 有操作记录就写 | `with` 里面的改动记在他名下 |
 | `machine()` | 有 `machine` 就写 | 核对来的是不是登记过的节点 |
 | `data_dir(plugin)` | 有 `storage` 就写 | 这个插件专用的目录，已经建好 |
-| `page(path)` | 邮件里要放链接就写 | 页面的完整网址 |
+| `page(path)` | 邮件里要放链接就写 | 页面的完整网址，没配网址就是空文字 |
 | `api(path)` | 同上 | 插件接口的完整网址 |
 
 插件里用的 `kit.host` 多一个便利：`host.setting("键")` 不用写默认值，读到的已经转成声明的类型。
@@ -93,12 +110,21 @@ from eavekit import check, icon
 | 名字 | 作用 |
 |---|---|
 | `prepare(start=True, engine=None)` | 建表、补列、做升级步骤 |
+| `plan(start=True)` | `prepare` 会做什么，按先后列出来，只看不改 |
 | `pending()` | 还差哪些升级，只看不改 |
 | `check()` | 有差的就报错 |
 | `router()` | 所有插件的接口，合成一个 |
 | `start()` | 启动插件 |
-| `stop()` | 做完手上的，停掉插件 |
-| `run_tasks(db)` | 跑到点的定时任务，每分钟调一次 |
+| `stop(patience=30)` | 做完手上的，停掉插件，最多等这么多秒 |
+| `run_tasks(db)` | 跑到点的定时任务，每分钟调一次，一个个跑 |
+| `tick(patience=30)` | 同上，但各跑各的，慢的不耽误别的。和 `run_tasks` 选一个用 |
+| `task_threads` | `tick` 同时最多跑几个，默认 2，每个占一条数据库连接 |
+| `task_states` | 每个定时任务最近的情况，一串 `TaskState` |
+| `clean_setting(key, value)` | 设置页存之前调，返回（该存的值，要不要先验证身份），不合要求抛 `Refuse` |
+| `add_commands(parsers)` | 把插件的命令行动作挂到 `parser.add_subparsers()` 下，写成「插件名 动作」 |
+| `live()` | 现在开着的插件，默认是全部。能随时开关插件的站点改写它，停用的插件的接口要站点自己拦 |
+| `gives(name)` | 这种能力现在有没有。同上，和 `live` 一起改写 |
+| `owner(name)` | 这种能力是哪个插件给的，站点给的是空 |
 | `due(t)` | 一个任务到没到点，到了就算跑过。自己安排线程时用 |
 | `plugins` | 装着的插件，按依赖排好 |
 | `permissions` | 全部权限点，生成权限页 |
@@ -119,6 +145,10 @@ from eavekit import check, icon
 | `has(name)` | 有没有这种能力，站点的也算 |
 | `slot(name, *args)` | 问一遍公共位置，`[(插件名, 结果)]` |
 | `ask(db, name, *args)` | 同上，还说谁出错了，`([...], [插件名])` |
+| `look(db, user, kind, ids)` | 问别的插件的对象是什么样，`{编号: Shown}`。没装的给「已停用的内容」 |
+| `collect(name)` | 收各插件同名属性里声明的东西，`[(插件, 一项)]` |
+| `method(p, fn)` | 声明里写成方法名的，换成能调的函数 |
+| `wake(name)` | 马上在后台跑一次这个定时任务，提交以后再调 |
 | `emit(event, *args)` | 发事件，和自己同一个事务 |
 | `after(db, event, *args, wait=False)` | 提交成功以后再发。`wait=True` 做完再往下走 |
 | `settle()` | 等提交后的事都做完，测试里用 |
@@ -132,6 +162,15 @@ from eavekit import check, icon
 
 命令行：`python -m eavekit.check 模块:kit [--api 接口清单.json] [--save]`
 
+## testing
+
+只在测试里用，要装 `httpx`。
+
+| 名字 | 作用 |
+|---|---|
+| `lab(folder, *plugins, capabilities=(), provide=None, site=None)` | `with` 里是装好插件的假站点，有 `site`、`kit`、`app`、`client(权限)` |
+| `Site(folder, capabilities=())` | 假站点，只有一条数据库连接，权限看请求头 `x-can`。要改的写子类 |
+
 ## icon
 
 | 名字 | 作用 |
@@ -144,8 +183,8 @@ from eavekit import check, icon
 
 | 名字 | 作用 |
 |---|---|
-| `definePlugin({ name, protocol, requires, menus })` | 声明插件的前端一半 |
-| `createKit({ host, plugins })` | 核对重名、版本和依赖，给出 `names`、`has(name)`、`menus` |
+| `definePlugin({ name, protocol, requires, menus, slots, keys, moved })` | 声明插件的前端一半。`slots` 往公共位置放东西，`keys` 快捷键，`moved` 旧地址到新地址 |
+| `createKit({ host, plugins })` | 核对重名、版本和依赖，给出 `names`、`has(name)`、`menus`、`slot(name)`、`keys`、`moved` |
 | `PROTOCOL` | 协议版本，`[0, 1]` |
 
 菜单每项要有 `path`、`title`、`component`，其余字段原样交给站点。

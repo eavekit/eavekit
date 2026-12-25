@@ -2,37 +2,33 @@
 
 import contextvars
 import logging
-import math
-import threading
+import re
 import time
 from collections.abc import Iterable, Mapping
-from concurrent.futures import ThreadPoolExecutor
+from contextlib import nullcontext
 from dataclasses import replace
 from typing import Any
 
 from fastapi import APIRouter
 from fastapi import params as _params
 from fastapi.dependencies.models import Dependant
-from sqlalchemy import Column, DateTime, MetaData, String, Table, func, insert, inspect, select, text
+from sqlalchemy import MetaData
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
-from sqlalchemy.schema import CreateColumn
 
 from . import after as _after
-from . import protocol
-from .errors import KitError
+from . import protocol, settings, tables
+from .errors import KitError, Refuse
 from .host import Host
-from .plugin import Permission, Plugin, Setting, Task
+from .jobs import Jobs, Line, TaskState
+from .plugin import Permission, Plugin, Setting, Shown, Task
 
 log = logging.getLogger("eavekit")
 
-_meta = MetaData()
-# 表名和框架叫什么无关，框架改名不用动它
-_done = Table("plugin_migrations", _meta, Column("key", String(128), primary_key=True),
-              Column("at", DateTime(timezone=True), server_default=func.now()))
 _MISSING: Any = object()
-_WORDS = {"true": True, "1": True, "on": True, "yes": True, "是": True,
-          "false": False, "0": False, "off": False, "no": False, "否": False, "": False}
+_CLEANUP = (".purged", ".disabled")
+_BLANK = re.compile(r"\{[^}]*\}")  # 地址里的参数，叫什么名字都算一样
+_CLOCK = re.compile(r"([01]\d|2[0-3]):[0-5]\d")
 
 
 def public(why: str) -> Any:
@@ -66,15 +62,16 @@ class _Tracked:
                 raise KitError(f"设置 {key} 没有声明")
             default = d.default
         got = self._host.setting(key, default)
-        if d is None or not isinstance(got, str):
+        if d is None:
             return got
         try:
-            return _typed(d.default, got)
+            return settings.read(d, got)
         except (KeyError, ValueError):
-            if (key, got) not in self._warned:  # 设置每个请求都读，同一个值只记一次
-                self._warned.add((key, got))
-                log.warning("设置 %s 的值 %r 看不懂，用默认值", key, got)
-            return d.default
+            instead = settings.fallback(d)
+            if (key, str(got)) not in self._warned:  # 设置每个请求都读，同一个值只记一次
+                self._warned.add((key, str(got)))
+                log.warning("设置 %s 的值 %s 看不懂或不合要求，当作 %r", key, "（保密）" if d.secret else repr(got), instead)
+            return instead
 
     def __getattr__(self, name: str) -> Any:
         got = getattr(self._host, name)
@@ -104,21 +101,6 @@ def _checked(site: Any) -> Any:
             raise KitError("节点接口没有调用 check，不知道来的是不是登记过的节点")
 
     return _params.Depends(machine)
-
-
-def _typed(default: Any, got: str) -> Any:
-    """文字转成和默认值一样的类型，看不懂就抛 KeyError 或 ValueError。"""
-    if default is None or isinstance(default, str):
-        return got
-    word = got.strip().lower()
-    if isinstance(default, bool):
-        return _WORDS[word]
-    if not word:
-        return default  # 清空了就是没填
-    n = float(word)
-    if not math.isfinite(n) or isinstance(default, int) and n != int(n):
-        raise ValueError(got)
-    return int(n) if isinstance(default, int) else n
 
 
 def _calls(d: Dependant) -> list[Any]:
@@ -177,17 +159,19 @@ def _ordered(plugins: Iterable[Plugin]) -> list[Plugin]:
 
 
 class Kit:
+    task_threads = 2  # kit.tick() 同时最多跑几个定时任务，每个占一条数据库连接
+
     def __init__(self, host: Host, plugins: Iterable[Plugin] = (), provide: Mapping[str, Any] | None = None) -> None:
         """provide 是站点自己给的能力。功能还没拆成插件时先由站点顶着，拆完换成插件，用的一方不用改。"""
         self.host: Any = _Tracked(host)
         self.public_routes: list[tuple[str, str, str]] = []  # 接口合并后才有：(方法, 地址, 为什么公开)
         self.plugins = _ordered(plugins)
         self._services: dict[str, Any] = dict(provide or {})
-        self._worker: ThreadPoolExecutor | None = None
-        self._worker_lock = threading.Lock()
-        self._waiting = 0  # 提交后的事，还有几件没做完
-        self._closed = False
-        self._ran: dict[str, float] = {}
+        self._owners: dict[str, Plugin] = {}
+        self._stopped = False  # 已经停过了，再停就不再叫插件
+        self._setting_up: Plugin | None = None  # 正在接上的那个
+        self._line, self._jobs = Line(), Jobs(self)
+        self._paths: dict[tuple[str, str], tuple[str, str]] = {}  # (方法, 去掉参数名的地址) → (插件, 原来的地址)
         seen: dict[str, str] = {}
         given = {what for p in self.plugins for what in p.provides}
         here = set(host.capabilities) | set(self._services)
@@ -198,6 +182,7 @@ class Kit:
                 raise KitError(f"插件 {p.name} 要用 {'、'.join(lack)}，这个站点没有提供，也没有插件提供")
             names = [("权限", x.key) for x in p.permissions] + [("设置", x.key) for x in p.settings]
             names += [("定时任务", x.name) for x in p.tasks]
+            names += [("对象种类", x.key) for x in p.kinds]
             names += [("表", t) for t in (p.metadata.tables if p.metadata is not None else ())]
             for kind, key in names:
                 other = seen.setdefault(f"{kind} {key}", p.name)
@@ -205,6 +190,12 @@ class Kit:
                     raise KitError(f"插件 {other} 和 {p.name} 都声明了{kind} {key}")
             if len({x.name for x in p.tasks}) != len(p.tasks):
                 raise KitError(f"插件 {p.name} 有两个定时任务重名")
+            if bad := [x.at for x in p.tasks if x.at and not _CLOCK.fullmatch(x.at)]:
+                raise KitError(f"插件 {p.name} 的定时任务钟点要写成 08:00 这样，现在是 {bad[0]}")
+            for x in p.settings:
+                settings.check(p.name, x)
+                if x.secret and "vault" not in here | given:
+                    raise KitError(f"插件 {p.name} 的设置 {x.key} 是保密的，这个站点没有 vault 能力，存不了")
             protocol.check(p)
             if nobody := [n for n in p.uses if n not in here and n not in given]:
                 log.info("插件 %s 有就用的 %s 没有人提供，对应的功能不会有", p.name, "、".join(nobody))
@@ -214,11 +205,14 @@ class Kit:
         self.host.declared = {x.key: x for x in self.settings}
         for p in self.plugins:
             before = set(self._services)
+            self._setting_up = p
             p.setup(self)
+            self._setting_up = None
             now = set(self._services) - before
             if p.protocol and (now != set(p.provides)):
                 raise KitError(f"插件 {p.name} 声明提供 {'、'.join(p.provides) or '没有'}，实际给了 {'、'.join(sorted(now)) or '没有'}")
-            for where, fn in (*p.slots.items(), *p.on.items(), *p.after.items(), *((x.name, x.run) for x in p.tasks)):
+            for where, fn in (*p.slots.items(), *p.on.items(), *p.after.items(), *((x.name, x.run) for x in p.tasks), *((x.key, x.look) for x in p.kinds),
+                              *((x.name, f) for x in p.commands for f in (x.run, x.options) if f)):
                 _method(p, fn, where)  # 名字写错了，启动时就说
 
     # ---------------- 汇总 ----------------
@@ -233,12 +227,20 @@ class Kit:
 
     @property
     def tasks(self) -> list[Task]:
-        return sorted((replace(x, run=_method(p, x.run, x.name)) for p in self.plugins for x in p.tasks), key=lambda x: x.last)
+        return self._tasks(self.plugins)
+
+    def _tasks(self, plugins: Iterable[Plugin]) -> list[Task]:
+        return sorted((replace(x, run=_method(p, x.run, x.name)) for p in plugins for x in p.tasks), key=lambda x: x.last)
 
     @property
     def tables(self) -> list[str]:
         """框架和插件管着的表。站点自己另用 Alembic 之类的工具时，比对结构要跳过这些。"""
-        return [_done.name, *(t for p in self.plugins if p.metadata is not None for t in p.metadata.tables)]
+        return [t for m in (tables.meta, *self._extra) for t in m.tables] + [t for p in self.plugins if p.metadata is not None for t in p.metadata.tables]
+
+    @property
+    def _extra(self) -> list[MetaData]:
+        """有写了固定钟点的任务，才要记它做到哪天的表。"""
+        return [tables.clock_meta] if any(t.at for p in self.plugins for t in p.tasks) else []
 
     @property
     def polls(self) -> list[str]:
@@ -258,12 +260,20 @@ class Kit:
                 for route in r.routes:
                     self._check_route(p, route)
                 out.include_router(r)
+        here = {path for _, path in self._paths.values()}
+        for p in self.plugins:
+            if lost := sorted({*p.polls, *(path for _, path in p.large_bodies)} - here):
+                log.warning("插件 %s 的 polls 或 large_bodies 写了没有的地址 %s，日志和大小限制不会照它做", p.name, "、".join(lost))
         return out
 
     def _check_route(self, p: Plugin, route: Any) -> None:
         d = getattr(route, "dependant", None)
         if d is None:
             raise KitError(f"插件 {p.name} 的 {getattr(route, 'path', route)} 看不出要不要登录，请直接写成接口")
+        for m in getattr(route, "methods", None) or ["WEBSOCKET"]:
+            owner, _ = self._paths.setdefault((m, _BLANK.sub("{}", route.path)), (p.name, route.path))
+            if owner != p.name:
+                raise KitError(f"插件 {owner} 和 {p.name} 都有接口 {m} {route.path}")
         calls = _calls(d)
         whys = [c.why for c in calls if hasattr(c, "why")]
         if any(c in self.host.guards for c in calls):
@@ -275,31 +285,57 @@ class Kit:
         for m in sorted(getattr(route, "methods", None) or ["WEBSOCKET"]):
             self.public_routes.append((m, route.path, whys[0]))
 
+    # ---------------- 现在开着哪些 ----------------
+    # 能随时开关插件的站点，改写下面两个就行。用的时候才问，不存下来
+
+    def live(self) -> list[Plugin]:
+        """现在开着的插件，默认就是全部。位置、事件、定时任务、对象种类、收声明和命令行只找它们；
+        权限、设置、表、升级、核对和接口仍然管全部的。
+
+        停用的插件，接口照样能调，框架不拦，站点要自己回 503。
+        开关的那一刻，站点自己调它的 start 或 stop；服务启动和关闭时，框架只管当时开着的。"""
+        return self.plugins
+
+    def gives(self, name: str) -> bool:
+        """这种能力现在有没有。谁提供的问 self.owner(name)。"""
+        return name in self._services or name in self.host.capabilities
+
+    def owner(self, name: str) -> Plugin | None:
+        """这种能力是哪个插件给的，站点给的和没有的是空。"""
+        return self._owners.get(name)
+
     # ---------------- 插件之间 ----------------
 
     def provide(self, name: str, service: Any) -> None:
         if name in self._services:
             raise KitError(f"{name} 已经有人提供了")
         self._services[name] = service
+        if self._setting_up is not None:
+            self._owners[name] = self._setting_up
 
     def service(self, name: str) -> Any | None:
         """别的插件提供的能力，没装就是 None，用的一方自己决定没有时怎么办。通知是例外，没装时给一个什么也不做的。
 
         用时现取，不要存下来。被调用的一方不提交，由接口或定时任务提交。"""
-        return self._services[name] if name in self._services else _STAND_INS.get(name)
+        return self._services[name] if name in self._services and self.gives(name) else _STAND_INS.get(name)
 
     def has(self, name: str) -> bool:
         """这种能力装没装，站点给的也算。"""
-        return name in self._services or name in self.host.capabilities
+        return self.gives(name)
 
     def slot(self, name: str, *args: Any, **kw: Any) -> list[tuple[str, Any]]:
-        """问一遍所有往这个位置放东西的插件，返回 [(插件名, 结果)]。一个出错只记日志，不影响别的。"""
+        """问一遍所有往这个位置放东西的插件，返回 [(插件名, 结果)]。一个出错只记日志，不影响别的。
+
+        第一个参数是数据库会话时，每个插件各在一个保存点里，出错的撤回自己那段。"""
         protocol.known("位置", protocol.SLOTS, name)
+        db = args[0] if args and isinstance(args[0], Session) else None
         out = []
-        for p in self.plugins:
+        for p in self.live():
             if fn := _heard(p, "slots", name):
                 try:
-                    out.append((p.name, fn(*args, **kw)))
+                    with db.begin_nested() if db is not None else nullcontext():
+                        got = fn(*args, **kw)
+                    out.append((p.name, got))
                 except Exception:  # noqa: BLE001
                     log.exception("插件 %s 的 %s 出错", p.name, name)
         return out
@@ -310,7 +346,7 @@ class Kit:
         每个插件收到 (db, 参数...)，各在一个保存点里，出错的撤回自己那段，不影响别的。"""
         protocol.known("位置", protocol.SLOTS, name)
         out, failed = [], []
-        for p in self.plugins:
+        for p in self.live():
             if fn := _heard(p, "slots", name):
                 try:
                     with db.begin_nested():
@@ -321,10 +357,49 @@ class Kit:
                     failed.append(p.name)
         return out, failed
 
+    def look(self, db: Session, user: Any, kind: str, ids: Iterable[int]) -> dict[int, Shown]:
+        """问这种对象的几个编号给这个人看是什么样，返回 {编号: Shown}。看不到的不在里面。
+
+        对方没装或停用了，给「已停用的内容」；它出了错，给「暂时取不到」。两种的 gone 都是真，不影响你这边的页面。"""
+        ids = list(dict.fromkeys(ids))
+        for p in self.live():
+            for k in p.kinds:
+                if k.key == kind:
+                    if not ids:
+                        return {}
+                    try:
+                        with db.begin_nested():
+                            return {i: x for i, x in _method(p, k.look, kind)(db, user, ids).items() if i in ids}
+                    except Exception:  # noqa: BLE001
+                        log.exception("插件 %s 看 %s 出错", p.name, kind)
+                        return dict.fromkeys(ids, Shown("暂时取不到", gone=True))
+        return dict.fromkeys(ids, Shown("已停用的内容", gone=True))
+
+    def collect(self, name: str) -> list[tuple[Plugin, Any]]:
+        """收各个插件在同名属性里声明的东西，例如 collect("notices")，返回 [(插件, 一项)]，没写的跳过。
+
+        有 key 的，两项一样就报错。里面写成方法名的函数，用 kit.method(插件, 名字) 换。"""
+        out: list[tuple[Plugin, Any]] = []
+        seen: dict[str, str] = {}
+        for p in self.live():
+            for x in getattr(p, name, None) or ():
+                if key := getattr(x, "key", None):
+                    if key in seen:
+                        raise KitError(f"插件 {seen[key]} 和 {p.name} 的 {name} 都有 {key}")
+                    seen[key] = p.name
+                out.append((p, x))
+        return out
+
+    def method(self, p: Plugin, fn: Any) -> Any:
+        """声明里写成方法名的，换成接好 self 的方法；本来就是函数的原样返回。"""
+        return _method(p, fn, "声明")
+
     def emit(self, event: str, *args: Any) -> None:
-        """告诉别的插件发生了什么，例如文件的正文变了。按安装顺序调用，出错直接抛给调用方。"""
+        """告诉别的插件发生了什么，例如文件的正文变了。按安装顺序调用，出错直接抛给调用方。
+
+        清理类的，名字以 .purged、.disabled 结尾，停用的插件也要听，不然重新打开时会留着失效的编号。"""
         protocol.known("事件", protocol.EVENTS, event, self.plugins)
-        for p in self.plugins:
+        for p in self.plugins if event.endswith(_CLEANUP) else self.live():
             if fn := _heard(p, "on", event):
                 fn(*args)
 
@@ -340,7 +415,7 @@ class Kit:
             raise TypeError(f"提交后的事件只能带数字、文字、布尔和空，不能带 {type(bad[0]).__name__}，传它的编号")
 
         def tell() -> None:
-            for p in self.plugins:
+            for p in self.live():
                 if fn := _heard(p, "after", event):
                     try:
                         with self.host.background() as mine:
@@ -349,33 +424,11 @@ class Kit:
                         log.exception("插件 %s 处理 %s 出错", p.name, event)
 
         around = contextvars.copy_context()  # 换了线程也知道是谁、哪个请求引起的
-        _after.later(db, (event, wait, *((type(a), a) for a in args)), tell if wait else lambda: self._later(lambda: around.run(tell)))
-
-    def _later(self, run: Any) -> None:
-        def one() -> None:
-            try:
-                run()
-            finally:
-                with self._worker_lock:
-                    self._waiting -= 1
-
-        with self._worker_lock:
-            if self._closed:
-                log.warning("服务正在关闭，提交后的一件事没有做")
-                return
-            if self._worker is None:
-                self._worker = ThreadPoolExecutor(1, thread_name_prefix="eavekit-after")  # 一个线程，保住先后
-            self._waiting += 1
-            self._worker.submit(one)
+        _after.later(db, (event, wait, *((type(a), a) for a in args)), tell if wait else lambda: self._line.add(event, lambda: around.run(tell)))
 
     def settle(self) -> None:
         """等提交后的事都做完，包括做的过程中又冒出来的。关闭时用，测试里也用。"""
-        while True:
-            with self._worker_lock:
-                worker, waiting = self._worker, self._waiting
-            if worker is None or not waiting:
-                return
-            worker.submit(lambda: None).result()
+        self._line.settle()
 
     # ---------------- 表和迁移 ----------------
 
@@ -384,50 +437,15 @@ class Kit:
 
         engine 给有权改表结构的另一个账号的连接，不给就用站点平时的。
         start=False 跳过 when="start" 的步骤，用在旧版服务还没停、新版就先升级的时候。"""
-        eng = engine or self.host.engine()
-        have = set(inspect(eng).get_table_names())
-        _meta.create_all(eng)
-        for p in self.plugins:
-            _install(eng, p, have)
-            if p.metadata is not None:
-                p.metadata.create_all(eng)
-                add_columns(eng, p.metadata)
-        with Session(eng) as db:
-            done = set(db.scalars(select(_done.c.key)))
-            for p in self.plugins:
-                for m in p.migrations:
-                    key = f"{p.name}:{m.key}"
-                    if key in done:
-                        continue
-                    if m.when == "start" and not start:
-                        break  # 后面的可能要在它之后做，一起留到启动时
-                    try:
-                        m.run(db)
-                        db.execute(insert(_done).values(key=key))
-                        db.commit()
-                    except Exception:
-                        db.rollback()
-                        raise
-                    log.info("迁移 %s 完成", key)
+        tables.upgrade(engine or self.host.engine(), self.plugins, self._extra, start)
+
+    def plan(self, start: bool = True) -> list[str]:
+        """prepare 会做什么，按先后列出来，空的就是没有要做的。只读，不改库。升级前先看一眼用。"""
+        return tables.plan(tables.look(self.host.engine(), self.plugins, self._extra), self.plugins, self._extra, start)
 
     def pending(self) -> list[str]:
         """还差哪些升级，空的就是都做完了。只读，不改库。"""
-        eng = self.host.engine()
-        insp = inspect(eng)
-        have = set(insp.get_table_names())
-        out = []
-        for p in self.plugins:
-            for table in p.metadata.sorted_tables if p.metadata is not None else ():
-                if table.name not in have:
-                    out.append(f"缺表 {table.name}")
-                    continue
-                cols = {c["name"] for c in insp.get_columns(table.name)}
-                out += [f"缺列 {table.name}.{c.name}" for c in table.columns if c.name not in cols]
-        done: set[str] = set()
-        if _done.name in have:
-            with eng.connect() as conn:
-                done = set(conn.scalars(select(_done.c.key)))
-        return out + [f"没做步骤 {k}" for p in self.plugins for m in p.migrations if (k := f"{p.name}:{m.key}") not in done]
+        return tables.pending(tables.look(self.host.engine(), self.plugins, self._extra), self.plugins, self._extra)
 
     def check(self) -> None:
         """服务启动时核对库升级过没有，没有就报错，不去改库。"""
@@ -437,44 +455,97 @@ class Kit:
     # ---------------- 运行 ----------------
 
     def start(self) -> None:
-        self._closed = False
-        for p in self.plugins:
-            p.start()
+        """有一个起不来，就把已经开了的倒着停掉，再抛错。"""
+        self._stopped = False
+        self._line.open()
+        self._jobs.open()
+        up = []
+        try:
+            for p in self.live():
+                up.append(p)
+                p.start()
+        except Exception:
+            self._stop(up, 5)
+            raise
 
-    def stop(self) -> None:
-        self.settle()  # 先做完再停，听的一方还开着
-        for p in reversed(self.plugins):
+    def stop(self, patience: float = 30) -> None:
+        """先做完手上的再停插件。提交后的事和定时任务加起来最多等 patience 秒，不会被卡住的一件拖着不关。
+
+        容器多半只给 10 秒就强行关掉，要么把 patience 写小一点，要么把容器的时限放长。停过了再停，不再叫插件。"""
+        plugins: list[Plugin] = []
+        if not self._stopped:
+            try:
+                plugins = self.live()
+            except Exception:  # noqa: BLE001
+                log.exception("看不出哪些插件开着，全部停掉")
+                plugins = self.plugins
+        self._stop(plugins, patience)
+
+    def _stop(self, plugins: list[Plugin], patience: float) -> None:
+        until = time.monotonic() + patience
+        self._stopped = True
+        self._jobs.close(until)
+        self._line.settle(until)  # 先做完再停，听的一方还开着
+        for p in reversed(plugins):
             try:
                 p.stop()
             except Exception:  # noqa: BLE001
                 log.exception("插件 %s 停止时出错", p.name)
-        self.settle()  # 停的时候又冒出来的
-        with self._worker_lock:
-            worker, self._worker, self._closed = self._worker, None, True
-        if worker:
-            worker.shutdown(wait=True)
+        self._line.settle(until)  # 停的时候又冒出来的
+        self._line.close()
 
     def due(self, t: Task) -> bool:
-        """离上次跑够不够久；够了就算这次跑过。"""
-        now = time.monotonic()
-        last = self._ran.get(t.name)
-        if last is not None and now - last < t.minutes * 60 - 1:
-            return False
-        self._ran[t.name] = now
-        return True
+        """离上次跑够不够久，写了钟点的看今天跑过没有；够了就算这次跑过。"""
+        on = self.live()
+        if any(x.name == t.name for p in self.plugins if p not in on for x in p.tasks):
+            return False  # 停用的插件的任务
+        return self._jobs.due(t)
 
     def run_tasks(self, db: Session) -> None:
         """到点的定时任务在当前线程里用这个会话逐个跑完。站点在自己的定时线程里调，一分钟一次。
 
         任务自己提交。出错由这里回滚并记日志，接着跑下一个；没提交的改动不会带到下一个任务。"""
-        for t in self.tasks:
-            if self.due(t):
-                try:
-                    t.run(db)
-                except Exception:  # noqa: BLE001
-                    log.exception("定时任务 %s 失败", t.name)
-                finally:
-                    db.rollback()
+        self._jobs.run_all(db)
+
+    def tick(self, patience: float = 30) -> None:
+        """和 run_tasks 一样一分钟调一次，但每个任务在自己的线程里用自己的会话，慢的不耽误别的，上次没跑完的这次跳过。
+
+        等这一轮跑完再返回，最多等 patience 秒，没跑完的留在后台接着跑。last=True 的在别的跑完或等够以后才开始。"""
+        self._jobs.tick(patience)
+
+    def wake(self, name: str) -> None:
+        """马上在后台跑一次这个定时任务，不等到点，也不等它跑完。正在跑的，跑完再来一次。
+
+        提交以后再调，不然它看不到你刚写的。停用的插件的任务不跑。"""
+        self._jobs.wake(name)
+
+    @property
+    def task_states(self) -> list[TaskState]:
+        """每个定时任务最近什么时候跑的、多久、出没出错，给监控页用。"""
+        return self._jobs.states()
+
+    # ---------------- 给站点用的 ----------------
+
+    def clean_setting(self, key: str, value: Any) -> tuple[Any, bool]:
+        """设置页存之前调用：返回（该存的值，要不要先重新验证身份）。不合要求就抛 Refuse，原因能直接给人看。"""
+        if key not in self.host.declared:
+            raise Refuse(f"没有设置 {key}", 404)
+        s = self.host.declared[key]
+        got = settings.clean(s, value)
+        return got, settings.is_careful(s, got)
+
+    def add_commands(self, parsers: Any) -> None:
+        """把各插件的命令行动作挂上去。parsers 是站点的 parser.add_subparsers() 给的。
+
+        挂好以后写「插件名 动作」，args.run(args) 就是去做，返回空或 0 是成功。"""
+        for p in self.live():
+            if p.commands:
+                mine = parsers.add_parser(p.name, help=p.title).add_subparsers(required=True, metavar="动作")
+                for c in p.commands:
+                    one = mine.add_parser(c.name, help=c.help)
+                    if c.options:
+                        _method(p, c.options, c.name)(one)
+                    one.set_defaults(run=_method(p, c.run, c.name))
 
 
 def _method(p: Plugin, fn: Any, where: str) -> Any:
@@ -490,36 +561,3 @@ def _method(p: Plugin, fn: Any, where: str) -> Any:
 def _heard(p: Plugin, kind: str, name: str) -> Any:
     """插件在 slots、on、after 里给这个名字登记的函数，没有就是空。"""
     return _method(p, getattr(p, kind).get(name), name)
-
-
-def _install(engine: Engine, p: Plugin, have: set[str]) -> None:
-    """新装的插件，表一张都不在也没有记录：先把步骤记成做过，再按最新结构建表，免得把历史步骤重做一遍。"""
-    if p.metadata is None or not p.metadata.tables or have & set(p.metadata.tables):
-        return
-    with engine.begin() as conn:
-        if any(k.startswith(f"{p.name}:") for k in conn.scalars(select(_done.c.key))):
-            return
-        # 先记再建：SQLite 建表不一定能撤回，建到一半断了，下次照样只缺表
-        for m in p.migrations:
-            if not m.new_site:
-                conn.execute(insert(_done).values(key=f"{p.name}:{m.key}"))
-        p.metadata.create_all(conn)
-
-
-def add_columns(engine: Engine, metadata: MetaData) -> list[str]:
-    """老库补上新加的列。新列必须可空或带 server_default，改类型、改名用 Migration 写。"""
-    insp, added = inspect(engine), []
-    prep = engine.dialect.identifier_preparer
-    for table in metadata.sorted_tables:
-        have = {c["name"] for c in insp.get_columns(table.name)}
-        for col in table.columns:
-            if col.name in have:
-                continue
-            if not col.nullable and col.server_default is None:
-                raise KitError(f"{table.name}.{col.name} 是后加的列，要可空或带 server_default")
-            with engine.begin() as conn:
-                conn.execute(text(f"ALTER TABLE {prep.format_table(table)} ADD COLUMN "
-                                  f"{CreateColumn(col).compile(dialect=engine.dialect)}"))
-            added.append(f"{table.name}.{col.name}")
-    return added
-

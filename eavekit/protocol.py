@@ -1,11 +1,13 @@
 """插件协议的版本，和公共位置、事件的名字。全文见接法说明。"""
 
+import logging
 import re
 from collections.abc import Collection
 
 from .errors import KitError
 from .plugin import Plugin
 
+log = logging.getLogger("eavekit")
 PROTOCOL = (0, 1)  # 0.x 还没稳定，小版本不同就当不兼容；1.0 起大版本变了才不兼容
 SLOTS = frozenset({"approvals.pending", "approvals.mine", "approvals.history", "project.tab", "monitor.queue", "monitor.checks", "menu.badge"})
 EVENTS = frozenset({"file.text", "file.replaced", "file.derived", "file.purged"})
@@ -29,7 +31,10 @@ def heard(plugins: Collection[Plugin]) -> None:
     by = {p.name: p for p in plugins}
     for p in plugins:
         for name in (*p.on, *p.after):
-            owner = by.get(name.split(".")[0])
+            head = name.split(".")[0]
+            owner = by.get(head)
+            if owner is None and "." in name and name not in EVENTS | AFTER and not name.startswith(SITE) and head not in COMMON:
+                log.info("插件 %s 要听 %s，但插件 %s 没有装，这件事不会来", p.name, name, head)
             if p.protocol and owner and owner.protocol and name not in EVENTS | AFTER and name not in owner.emits and (owner is not p or owner.emits):
                 raise KitError(f"插件 {p.name} 要听 {name}，但插件 {owner.name} 没有说会发它")
 

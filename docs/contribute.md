@@ -35,7 +35,7 @@ ruff check . && pytest
 换成 PostgreSQL 再测一遍。它会清空那个库的 `public`，只能指向空库：
 
 ```bash
-EAVEKIT_TEST_DB=postgresql+psycopg://用户:密码@127.0.0.1/空库 pytest tests/test_kit.py tests/test_abilities.py
+EAVEKIT_TEST_DB=postgresql+psycopg://用户:密码@127.0.0.1/空库 pytest tests/test_kit.py tests/test_abilities.py tests/test_jobs.py tests/test_declare.py tests/test_live.py
 ```
 
 ## 文档跟着代码走
