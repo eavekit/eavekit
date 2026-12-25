@@ -77,7 +77,7 @@ def test_easy_to_maintain():
     assert check.problems(kit) == []
 ```
 
-`check` 是这个仓库的 `tools/check.py`。
+`check` 从 `eavekit` 引入。
 
 ## 7. 发一版
 

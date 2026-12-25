@@ -1,4 +1,4 @@
-"""检查工具自己的测试：好的插件过，坏的说得出哪里坏。运行要装 eavekit、pytest、httpx。"""
+"""检查工具自己的测试：好的插件过，坏的说得出哪里坏。"""
 import json
 import subprocess
 import sys
@@ -6,10 +6,11 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).parent.parent
-sys.path += [str(ROOT / "tools"), str(ROOT / "examples")]
+from eavekit import check
 
-import check  # noqa: E402
+ROOT = Path(__file__).parent.parent
+sys.path.append(str(ROOT / "examples"))
+
 
 DOC = "\n".join(f"## {h}\n" for h in check.HEADINGS)
 PLUGIN = '''
@@ -110,7 +111,7 @@ def test_no_commit():
 
 def test_command_line(tmp_path):
     file = tmp_path / "api.json"
-    run = lambda *more: subprocess.run([sys.executable, "-W", "ignore", "../tools/check.py", "notes:kit", "--api", str(file), *more], cwd=ROOT / "examples", capture_output=True, text=True)  # noqa: E731
+    run = lambda *more: subprocess.run([sys.executable, "-W", "ignore", "-m", "eavekit.check", "notes:kit", "--api", str(file), *more], cwd=ROOT / "examples", capture_output=True, text=True)  # noqa: E731
     assert run("--save").returncode == 0 and json.loads(file.read_text())["notes"] == ["GET /notes/count", "POST /notes"]
     file.write_text(json.dumps({"notes": ["GET /notes/old"]}))
     done = run()

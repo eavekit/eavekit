@@ -1,0 +1,285 @@
+"""插件之间：能力、提交后的事件、业务上做不成。设置 EAVEKIT_TEST_DB 可以换成 PostgreSQL 的空库来测。"""
+
+import os
+import threading
+
+import pytest
+from fastapi import APIRouter, Depends, FastAPI
+from fastapi.testclient import TestClient
+from sqlalchemy import Column, Integer, MetaData, Table, create_engine, func, insert, select, text
+from sqlalchemy.orm import Session
+from sqlalchemy.pool import QueuePool
+
+from eavekit import Host, Kit, KitError, Plugin, Refuse, Task
+
+PG = os.environ.get("EAVEKIT_TEST_DB")
+meta = MetaData()
+rows = Table("rows", meta, Column("id", Integer, primary_key=True))
+
+
+class Site(Host):
+    def __init__(self, tmp_path):
+        # 只有一个连接：提交后的事要是没等连接还掉就开始，会卡住
+        self.eng = create_engine(PG or f"sqlite:///{tmp_path}/t.db", poolclass=QueuePool, pool_size=1, max_overflow=0, pool_timeout=3)
+        with self.eng.begin() as c:
+            c.execute(text("DROP TABLE IF EXISTS rows"))
+            meta.create_all(c)
+
+    def engine(self):
+        return self.eng
+
+    def session(self):
+        return Session(self.eng)
+
+    def db(self):
+        def get():
+            with self.session() as db:
+                yield db
+
+        return Depends(get)
+
+    def user(self, *perms):
+        return Depends(lambda: None)
+
+
+@pytest.fixture
+def site(tmp_path):
+    it = Site(tmp_path)
+    yield it
+    it.eng.dispose()
+
+
+def make(name_, **attrs) -> Plugin:
+    return type(name_.title(), (Plugin,), {"name": name_, "protocol": "0.1", **attrs})()
+
+
+def giver(name, what, thing=1, **attrs):
+    def setup(self, kit):
+        Plugin.setup(self, kit)
+        kit.provide(what, thing)
+
+    return make(name, provides=(what,), setup=setup, **attrs)
+
+
+# ---------------------------------------------------------------- 能力
+
+
+def test_needs_can_come_from_a_plugin(site):
+    user = make("user", needs=("files",))
+    kit = Kit(site, [user, giver("drive", "files", 42)])
+    assert [p.name for p in kit.plugins] == ["drive", "user"] and kit.service("files") == 42 and kit.has("files")
+    with pytest.raises(KitError, match="也没有插件提供"):
+        Kit(site, [make("user", needs=("files",))])
+
+
+def test_uses_is_optional_and_may_go_round(site):
+    kit = Kit(site, [giver("a", "x", uses=("y",)), giver("b", "y", uses=("x",))])
+    assert kit.service("x") and kit.service("y")
+    alone = Kit(site, [giver("a", "x", uses=("y",))])
+    assert alone.service("y") is None and not alone.has("y")
+    with pytest.raises(KitError, match="绕成了圈"):
+        Kit(site, [giver("a", "x", needs=("y",)), giver("b", "y", needs=("x",))])
+
+
+def test_only_one_giver_and_keeps_its_word(site):
+    with pytest.raises(KitError, match="都提供"):
+        Kit(site, [giver("a", "x"), giver("b", "x")])
+    with pytest.raises(KitError, match="实际给了 没有"):
+        Kit(site, [make("a", provides=("x",))])
+    quiet = giver("a", "x")
+    type(quiet).provides = ()
+    with pytest.raises(KitError, match="声明提供 没有"):
+        Kit(site, [quiet])
+    site.capabilities = frozenset({"x"})
+    with pytest.raises(KitError, match="站点和插件"):
+        Kit(site, [giver("a", "x")])
+
+
+def test_notify_has_a_stand_in(site):
+    kit = Kit(site)
+    assert kit.service("notify").send(None, [1], "x", "y") == 0 and not kit.has("notify")
+
+
+def test_methods_by_name(site):
+    class Named(Plugin):
+        name, protocol, count = "named", "0.1", 0
+        slots, on, after, tasks = {"site.home": "home"}, {"site.said": "hear"}, {"named.done": "done"}, (Task("数数", "tick"),)
+
+        def home(self, db):
+            return self.count
+
+        def hear(self):
+            self.count += 1
+
+        def done(self, db, n):
+            self.count += n
+
+        def tick(self, db):
+            self.count += 100
+
+    a, b = Named(), Named()
+    kit, other = Kit(site, [a]), Kit(site, [b])
+    kit.emit("site.said")
+    with site.session() as db:
+        kit.run_tasks(db)
+        kit.after(db, "named.done", 10, wait=True)
+        db.commit()
+    assert kit.slot("site.home", None) == [("named", 111)] and other.slot("site.home", None) == [("named", 0)]
+    with pytest.raises(KitError, match="没有这个方法"):
+        Kit(site, [make("bad", slots={"site.home": "nope"})])
+
+
+# ---------------------------------------------------------------- 提交后的事件
+
+
+@pytest.fixture
+def heard(site):
+    """一个会听的插件。每次听到都往库里写一行，证明会话是新的、能提交。"""
+    got = []
+
+    def hear(db, *args):
+        got.append(args)
+        db.execute(insert(rows))
+        db.commit()
+
+    kit = Kit(site, [make("ear", after={"ear.heard": hear})])
+    yield kit, got
+    kit.stop()
+
+
+def test_after_waits_for_the_commit(site, heard):
+    kit, got = heard
+    with site.session() as db:
+        db.execute(insert(rows))
+        kit.after(db, "ear.heard", 1, "二", True, None, wait=True)
+        assert not got
+        db.commit()
+        assert got == [(1, "二", True, None)]
+        assert db.scalar(select(func.count()).select_from(rows)) == 2
+        db.commit()
+        assert len(got) == 1  # 只发一次
+
+
+def test_after_is_dropped_with_the_transaction(site, heard):
+    kit, got = heard
+    with site.session() as db:
+        kit.after(db, "ear.heard", 1, wait=True)
+        db.rollback()
+        db.execute(insert(rows))
+        db.commit()
+    with site.session() as db:
+        kit.after(db, "ear.heard", 2, wait=True)  # 没提交就关了
+    assert not got
+
+
+def test_after_follows_savepoints(site, heard):
+    kit, got = heard
+    with site.session() as db:
+        kit.after(db, "ear.heard", "外", wait=True)
+        with pytest.raises(Refuse):
+            with db.begin_nested():
+                kit.after(db, "ear.heard", "撤回的", wait=True)
+                with db.begin_nested():
+                    kit.after(db, "ear.heard", "里层顺利、外层撤回", wait=True)
+                raise Refuse("做不成")
+        with db.begin_nested():
+            db.execute(insert(rows))
+            db.flush()
+            kit.after(db, "ear.heard", "留下的", wait=True)
+        assert not got
+        db.commit()
+    assert got == [("外",), ("留下的",)]
+
+
+def test_a_finished_savepoint_still_waits_for_the_outside(site, heard):
+    """保存点顺利结束不算提交，外面撤回了就都不发。"""
+    kit, got = heard
+    with site.session() as db:
+        with db.begin_nested():
+            kit.after(db, "ear.heard", 1, wait=True)
+            with db.begin_nested():
+                kit.after(db, "ear.heard", 2, wait=True)
+        db.rollback()
+        db.execute(insert(rows))
+        db.commit()
+    assert not got
+
+
+def test_after_by_default_does_not_hold_the_answer(site):
+    gate, order = threading.Event(), []
+
+    def slow(db, n):
+        gate.wait(5)
+        order.append(n)
+
+    kit = Kit(site, [make("ear", after={"ear.heard": slow})])
+    with site.session() as db:
+        for n in range(3):
+            kit.after(db, "ear.heard", n)
+        db.commit()
+    assert not order
+    gate.set()
+    kit.stop()  # 关闭时做完再走
+    assert order == [0, 1, 2]
+
+
+def test_after_errors_stay_there(site, caplog):
+    got = []
+    kit = Kit(site, [make("bad", after={"site.x": lambda db: 1 / 0}), make("good", after={"site.x": lambda db: got.append(1)})])
+    with site.session() as db:
+        kit.after(db, "site.x", wait=True)
+        db.commit()
+    assert got == [1] and "插件 bad 处理 site.x 出错" in caplog.text
+
+
+def test_after_names_and_arguments(site, heard):
+    kit, _ = heard
+    with site.session() as db:
+        with pytest.raises(KitError, match="不认识"):
+            kit.after(db, "nobody.did")
+        with pytest.raises(TypeError, match="编号"):
+            kit.after(db, "ear.heard", rows)
+    with pytest.raises(KitError, match="不认识的提交后的事件"):
+        Kit(site, [make("a", after={"other.thing": lambda db: None})])
+
+
+# ---------------------------------------------------------------- 业务上做不成
+
+
+def test_refuse_reaches_the_page_and_can_be_caught(site):
+    def do(db, ok):
+        db.execute(insert(rows))
+        if not ok:
+            raise Refuse("文件已经不在了", 409)
+
+    class Page(Plugin):
+        name, protocol = "page", "0.1"
+
+        def routers(self):
+            r, host = APIRouter(), self.kit.host
+
+            @r.post("/direct")
+            def direct(me=host.user(), db=host.db()):
+                do(db, False)
+
+            @r.post("/approve")
+            def approve(me=host.user(), db=host.db()):
+                try:
+                    with db.begin_nested():
+                        do(db, False)
+                except Refuse as e:
+                    state = e.why
+                db.commit()
+                return {"state": state}
+
+            return [r]
+
+    kit = Kit(site, [Page()])
+    app = FastAPI()
+    app.include_router(kit.router())
+    c = TestClient(app)
+    got = c.post("/direct")
+    assert (got.status_code, got.json()["detail"]) == (409, "文件已经不在了")
+    assert c.post("/approve").json() == {"state": "文件已经不在了"}
+    with site.session() as db:
+        assert db.scalar(select(func.count()).select_from(rows)) == 0

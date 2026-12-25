@@ -3,11 +3,12 @@
 装好 eavekit、fastapi、sqlalchemy、uvicorn 后，在这个文件夹里运行：uvicorn notes:app
 然后打开 http://127.0.0.1:8000/docs 试。
 """
-from eavekit import Host, Kit, Migration, Permission, Plugin, Setting, Task, public
 from fastapi import APIRouter, Depends, FastAPI
 from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine, delete, func, insert, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
+
+from eavekit import Host, Kit, Migration, Permission, Plugin, Setting, Task, public
 
 meta = MetaData()
 notes = Table("notes_items", meta, Column("id", Integer, primary_key=True), Column("owner", Integer, nullable=False),

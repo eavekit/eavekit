@@ -1,0 +1,56 @@
+# 所有插件仓库共用的检查和打包。插件仓库里只写一句 uses，改这里就全都跟着改。
+name: plugin
+on:
+  workflow_call:
+    inputs:
+      extras:
+        description: 测试要另外装的可选依赖，逗号隔开
+        type: string
+        default: dev
+permissions:
+  contents: write # 只在打了 v 开头的标签时用来发版
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_PASSWORD: test, POSTGRES_DB: empty }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12', cache: pip, cache-dependency-path: pyproject.toml }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: 装插件和 vendor/ 里固定版本的框架
+        run: pip install -q --find-links vendor -e '.[${{ inputs.extras }}]' ruff build
+      - run: ruff check .
+      - name: 测试，SQLite
+        run: pytest -q
+      - name: 测试，PostgreSQL
+        run: pytest -q
+        env: { EAVEKIT_TEST_DB: postgresql+psycopg://postgres:test@127.0.0.1/empty }
+      - name: 前端
+        if: hashFiles('web/package.json') != ''
+        run: node --test
+        working-directory: web
+      - name: 打包
+        run: |
+          pip wheel -q --no-deps -w dist .
+          if [ -f web/package.json ]; then npm pack ./web --silent --pack-destination dist; fi
+          (cd dist && sha256sum *) | tee dist/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with: { name: dist, path: dist, retention-days: 14 }
+      - name: 发版
+        if: startsWith(github.ref, 'refs/tags/v')
+        env: { GH_TOKEN: '${{ github.token }}', TAG: '${{ github.ref_name }}' }
+        run: |
+          python - <<'P'
+          import os, tomllib
+          have = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"].split("+")[0]
+          assert os.environ["TAG"] == f"v{have}", f"标签是 {os.environ['TAG']}，pyproject.toml 里是 {have}"
+          P
+          gh release create "$TAG" dist/* --title "$TAG" --notes "改了什么见 README.md 的升级记录"

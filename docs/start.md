@@ -6,13 +6,13 @@
 
 Python 3.12 以上，FastAPI 0.115 以上，SQLAlchemy 2.0 以上。数据库用 PostgreSQL 14 以上，本地试用 SQLite 就行。前端要用的话，Vue 3.5 以上。
 
-框架代码还没放进这个仓库，现在要另外装好 `eavekit`。
+仓库还是私有的，`eavekit` 不在公开的软件源上，要从这里装。
 
 ## 跑例子
 
 ```bash
 cd examples
-pip install fastapi sqlalchemy uvicorn
+pip install -e ..  uvicorn
 uvicorn notes:app
 ```
 

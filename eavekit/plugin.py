@@ -1,0 +1,97 @@
+"""插件的写法：继承 Plugin，声明自己有什么，框架负责接上。"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Any, Literal
+
+from fastapi import APIRouter
+from sqlalchemy import MetaData
+from sqlalchemy.orm import Session
+
+if TYPE_CHECKING:
+    from .kit import Kit
+
+
+@dataclass(frozen=True)
+class Permission:
+    key: str
+    name: str
+    group: str = ""
+
+
+@dataclass(frozen=True)
+class Setting:
+    """插件用 host.setting(key) 读。default 必须写，类型由它决定，只能是布尔、数字或文字。"""
+
+    key: str
+    name: str
+    default: Any = None
+    help: str = ""
+
+
+@dataclass(frozen=True)
+class Migration:
+    """改已有数据的一次性步骤，做过的记在 plugin_migrations 表里不再做。同一个插件的按书写顺序做。
+
+    when="start" 的步骤旧版服务受不了，要等旧版停了再做，prepare(start=False) 会跳过它；prepare() 全都做。
+    新装的站点表已经是最新结构，步骤直接记成做过；新装也要做的，例如填初始数据、从站点老表搬数据，写 new_site=True。
+    run 不用自己提交：步骤和记录在同一个事务里，失败一起撤回。"""
+
+    key: str
+    run: Callable[[Session], object]
+    when: Literal["migrate", "start"] = "migrate"
+    new_site: bool = False
+
+
+@dataclass(frozen=True)
+class Task:
+    """定时任务，至少隔 minutes 分钟跑一次，自己提交。名字全站唯一。"""
+
+    name: str
+    run: Callable[[Session], object] | str
+    minutes: float = 1
+
+
+class Plugin:
+    name: str = ""  # 英文短名，全站唯一，也用作迁移记录的前缀
+    title: str = ""
+    protocol: str = ""  # 最少要哪一版插件协议，例如 "0.1"。不写的按旧写法对待，以后不再接受
+    requires: Sequence[str] = ()  # 依赖的其他插件
+    needs: Sequence[str] = ()  # 必须有的能力，站点给的见 Host.capabilities，别的插件给的见它的 provides
+    uses: Sequence[str] = ()  # 有就用的能力，没有也能跑。用时现取 kit.service()，不要在 setup 里存下来
+    provides: Sequence[str] = ()  # 给别人用的能力，在 setup 里 kit.provide()
+    # 自己的表。不要对宿主的表建外键，只存编号，这样插件搬到别的站点也能建表
+    metadata: MetaData | None = None
+    permissions: Sequence[Permission] = ()
+    settings: Sequence[Setting] = ()
+    migrations: Sequence[Migration] = ()
+    tasks: Sequence[Task] = ()
+    # 往公共位置放东西：位置名 → 函数。参数由放这个位置的一方约定，例如审批页的待办、项目页的页签、监控的队列数
+    # 这里和 on、after、tasks 里的函数，都可以写成自己方法的名字，这样能用到 self，不用模块级的状态
+    slots: Mapping[str, Callable[..., Any] | str] = {}
+
+    # 别的插件发生了什么就跟着做：事件名 → 函数。和发出的一方在同一个事务里，出错会让对方也失败
+    on: Mapping[str, Callable[..., Any] | str] = {}
+    # 别的插件那边提交成功以后跟着做：事件名 → 函数。函数收到新开的会话和参数，自己提交，出错只记日志
+    after: Mapping[str, Callable[..., Any] | str] = {}
+    # 隔几秒就来一次或挂很久的接口：成功的可以抽样或不记，出错的站点必须记。写完整地址，不能带路径参数
+    polls: Sequence[str] = ()
+    # 请求体特别大的接口：(方法, 地址)，上限由插件自己管
+    large_bodies: Sequence[tuple[str, str]] = ()
+
+    kit: Kit
+
+    def setup(self, kit: Kit) -> None:
+        """接上框架时调用一次，依赖的插件已经接好。要留给别的插件用的东西在这里 kit.provide。"""
+        self.kit = kit
+
+    def routers(self) -> Sequence[APIRouter]:
+        return ()
+
+    def start(self) -> None:
+        """服务启动，表已经建好。"""
+
+    def stop(self) -> None:
+        """服务关闭。"""

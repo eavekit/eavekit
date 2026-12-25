@@ -1,0 +1,27 @@
+[project]
+name = "eavekit"
+version = "0.1.0+eave"  # 带“+”的版本号公开的包仓库不收，装的时候不会被同名的包顶替
+readme = "README.md"
+description = "屋檐：让不同的网站后台共用同一批功能插件的薄框架"
+requires-python = ">=3.12"
+dependencies = ["fastapi>=0.115", "sqlalchemy>=2.0"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "httpx>=0.27", "uvicorn>=0.30", "psycopg[binary]>=3.2", "ruff>=0.8"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["eavekit"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 180
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B008", "E731"]  # 接口参数的默认值就是这么写的

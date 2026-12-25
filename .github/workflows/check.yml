@@ -1,0 +1,35 @@
+# 框架自己的检查
+name: check
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env: { POSTGRES_PASSWORD: test, POSTGRES_DB: empty }
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12', cache: pip, cache-dependency-path: pyproject.toml }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: pip install -q -e '.[dev]'
+      - run: ruff check .
+      - run: pytest -q
+      - name: 同一套测试换成 PostgreSQL
+        run: pytest -q tests/test_kit.py tests/test_abilities.py
+        env: { EAVEKIT_TEST_DB: postgresql+psycopg://postgres:test@127.0.0.1/empty }
+      - run: node --test
+        working-directory: web

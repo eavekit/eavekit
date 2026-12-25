@@ -1,9 +1,9 @@
 """检查插件好不好维护，见协议第 13 节。只读代码和说明，不连数据库，不改文件。
 
-命令行：python tools/check.py 模块:kit [--api 接口清单.json] [--save]
-    例如在 examples 里：python ../tools/check.py notes:kit
+命令行：python -m eavekit.check 模块:kit [--api 接口清单.json] [--save]
+    例如在 examples 里：python -m eavekit.check notes:kit
     --api 和以前存的接口清单比，少了就报错；加 --save 把现在的存进去
-测试里：assert check.problems(kit) == []
+测试里：from eavekit import check，assert check.problems(kit) == []
 """
 import argparse
 import ast

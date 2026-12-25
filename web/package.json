@@ -1,0 +1,11 @@
+{
+  "name": "eavekit-web",
+  "version": "0.1.0",
+  "description": "屋檐的前端一半：核对插件，把菜单合起来",
+  "private": true,
+  "type": "module",
+  "exports": "./index.js",
+  "files": ["index.js"],
+  "peerDependencies": { "vue": "^3.5.0" },
+  "scripts": { "test": "node --test" }
+}
