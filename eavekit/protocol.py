@@ -8,7 +8,7 @@ from .errors import KitError
 from .plugin import Plugin
 
 log = logging.getLogger("eavekit")
-VERSION = "0.1.13"  # 框架自己的版本，和 pyproject.toml 一样，测试会核对
+VERSION = "0.1.14"  # 框架自己的版本，和 pyproject.toml 一样，测试会核对
 PROTOCOL = (0, 1)  # 0.x 还没稳定，小版本不同就当不兼容；1.0 起大版本变了才不兼容
 SLOTS = frozenset({"approvals.pending", "approvals.mine", "approvals.history", "project.tab", "monitor.queue", "monitor.checks", "menu.badge"})
 EVENTS = frozenset({"file.text", "file.replaced", "file.derived", "file.purged"})
@@ -20,7 +20,7 @@ CAPABILITIES = {
     "login": "登录", "step_up": "重新验证身份", "sso": "单点登录", "people": "查人", "contacts": "联系方式",
     "storage": "放文件的目录", "machine": "核对节点",
     "vault": "加密存放", "safety": "限频和封禁", "mail": "寄邮件", "notify": "通知", "approval": "审批", "content": "网站内容",
-    "github": "读 GitHub 仓库", "files": "文件", "search": "检索",
+    "github": "读 GitHub 仓库", "files": "文件", "search": "检索", "search.passages": "挑原文",
 }
 SITE = "site."  # 只在一个站点里用的位置和事件以它开头，不核对
 

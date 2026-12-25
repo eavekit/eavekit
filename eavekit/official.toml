@@ -22,9 +22,9 @@ web = "3ac9f33d3c5529434dd94f705eb9007f674999d71dd2964002af70220d44d82b"
 on = true
 
 [plugins.manager]  # 插件管理：在后台开关、安装、更新插件
-version = "0.2.1"
-sha256 = "3c21c425415f1bd8216f81d81beeb4dcaf5df1934ff6a8822be00d63e6d18b98"
-web = "1af94dae8d52c932af8f95fd1f2300bd3ad9694778d4d29cedb392e773d83db0"
+version = "0.3.1"
+sha256 = "37fd28a7f9192f69384079639e84fd5b26c489e7af1ebda751c96307c10a8b8a"
+web = "ffb74b52434cc5b8dd88e240061d84964d85c0d29628ed1dd4dc6348c8af314d"
 on = true
 fixed = true
 
@@ -74,6 +74,12 @@ on = false
 version = "0.1.5"
 sha256 = "7b0245c8483f49f2bf401020e9098d3b81574e3f1943ca14d5a650d10a332369"
 web = "a06bc2e159e82e5fd5ef75eacf127d31951beec558b53d7bd44b10c1de27efca"
+on = false
+
+[plugins.search]  # 检索：一个框找遍全站，只给看得到的
+version = "0.1.0"
+sha256 = "df9f51aad247ea7150373d11f37153eb30febe4cc72412984737d8abe80191b0"
+web = "ae7c176ffec237c9173d157cbe547dd414cea8a4a3c8a26ba154ba903449f12a"
 on = false
 
 [plugins.transfer]  # 快传：同一个网里的设备传文件
