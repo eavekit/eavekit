@@ -27,6 +27,8 @@ def trim(db):
 class Notes(Plugin):
     name = "notes"
     title = "便签"
+    about = "记几句话，随手写随手删"
+    tags = ("内容", "工具")
     version = "0.1.0"
     protocol = "0.1"
     metadata = meta

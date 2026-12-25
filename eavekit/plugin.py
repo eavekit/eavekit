@@ -101,6 +101,8 @@ class Command:
 class Plugin:
     name: str = ""  # 英文短名，全站唯一，也用作迁移记录的前缀
     title: str = ""
+    about: str = ""  # 一两句简介，给人看。不写就用安装包的 description
+    tags: Sequence[str] = ()  # 给人看的标签，例如 ("安全", "通知")，最多五个
     version: str = ""  # 插件自己的版本，例如 "1.2.0"
     protocol: str = ""  # 最少要哪一版插件协议，例如 "0.1"。不写的按旧写法对待，以后不再接受
     project: str = ""  # 自己的仓库，例如 "eavekit/eavekit-plugin-notes"，别的插件靠它认出你

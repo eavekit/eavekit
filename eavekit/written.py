@@ -1,12 +1,15 @@
-"""不运行代码，读出插件类里直接写着的 name、depends 这些。打包工具用它，引用就出错的插件也靠它认出是谁。"""
+"""插件写着的介绍。不运行代码，读出插件类里直接写着的 name、depends 这些：打包工具用它，引用就出错的插件也靠它认出是谁。"""
 
 import ast
-from importlib import util
+from collections.abc import Sequence
+from functools import cache
+from importlib import metadata, util
 from pathlib import Path
 from typing import Any
 
 LISTS = ("depends", "suggests", "needs", "uses", "provides")
-NAMES = {"name", "title", "version", "protocol", "project", "essential", *LISTS}
+NAMES = {"name", "title", "about", "tags", "version", "protocol", "project", "essential", *LISTS}
+MOST_TAGS, LONG_TAG = 5, 8  # 最多几个标签，一个最多几个字
 
 
 def constants(code: str, kind: str) -> dict[str, Any]:
@@ -56,3 +59,30 @@ def of(where: str) -> dict[str, Any]:
         return constants(code, kind) if _plain(code, kind) else {}
     except (ValueError, ImportError, OSError):
         return {}
+
+
+def bad_tags(tags: Any) -> str:
+    """标签哪里写得不对，空的就是对。"""
+    if not isinstance(tags, tuple | list) or not all(isinstance(t, str) for t in tags):
+        return '标签要写成 ("安全", "通知") 这样，只有一个时别漏了逗号'
+    if len(tags) > MOST_TAGS or len(set(tags)) != len(tags):
+        return f"标签最多 {MOST_TAGS} 个，不能重复"
+    if (odd := next((t for t in tags if not 0 < len(t) <= LONG_TAG or not t.isprintable() or any(c.isspace() for c in t)), None)) is not None:
+        return f"标签“{odd}”要写成 {LONG_TAG} 个字以内的一个词"
+    return ""
+
+
+@cache
+def _summary(module: str) -> str:
+    """这个模块所在安装包的 description。不是装上的没有。"""
+    try:
+        return next((str(metadata.metadata(d).get("Summary") or "") for d in metadata.packages_distributions().get(module, [])), "")
+    except metadata.PackageNotFoundError:
+        return ""
+
+
+def about(plugin: Any) -> tuple[str, Sequence[str]]:
+    """给人看的简介和标签。没写简介的用安装包的，标签写错的当没写，不为这点事让页面打不开。"""
+    said, tags = getattr(plugin, "about", ""), getattr(plugin, "tags", ())
+    module = type(plugin).__module__.partition(".")[0]
+    return (said if isinstance(said, str) else "") or _summary(module), () if bad_tags(tags) else tuple(tags)

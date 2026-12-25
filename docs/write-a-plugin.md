@@ -96,6 +96,8 @@ from . import service, store
 class Drinks(Plugin):
     name = "drinks"
     title = "茶水间"
+    about = "记今天喝了几杯，喝多了劝一句"
+    tags = ("生活",)
     version = "0.1.0"
     protocol = "0.1"
     metadata = store.meta

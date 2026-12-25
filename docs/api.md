@@ -16,6 +16,7 @@ from eavekit import check, icon, testing
 |---|---|
 | `name` | 英文短名，全站唯一，发布后不改 |
 | `title` | 给人看的名字 |
+| `about`、`tags` | 一两句简介和几个给人看的标签，插件管理里显示。简介不写就用安装包的 `description` |
 | `version` | 插件自己的版本，例如 `"0.1.0"`，`eavekit.check` 拿它核对升级记录 |
 | `protocol` | 用的协议版本，`"0.1"` |
 | `project` | 自己的仓库，例如 `"eavekit/eavekit-plugin-notes"` |
