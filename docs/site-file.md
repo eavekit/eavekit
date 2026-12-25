@@ -20,6 +20,9 @@ version = "0.2.0"
 sha256 = "…"
 on = false                        # 先不装，设置留着
 
+[replace]                         # 插件要的另一个插件，用别的顶替；能力由站点自己给的写 site
+"eavekit/eavekit-plugin-mail" = "site"
+
 [secrets]                         # 只写从哪里读，值不进这份文件
 vault_key = "env:SITE_VAULT_KEY"
 mail_password = "file:/run/secrets/mail"
@@ -47,6 +50,9 @@ official = true
 [plugins.login]
 settings = { login_origin = "https://admin.example.com" }
 
+[secrets]
+safety_key = "file:keys/safety"   # 安全防护要的主密钥，第一次装时生成，见下面
+
 [plugins.writing]                 # 名单里默认关的，写到就是打开
 [plugins.publish]
 
@@ -58,10 +64,12 @@ on = false                        # 默认开的，不要就写明
 
 | 默认 | 插件 |
 |---|---|
-| 开 | 登录（不能在后台关）、备份 |
-| 关 | 单点登录、邮件、告警、评论、发布、写作、访问统计、快传 |
+| 开 | 安全防护（不能在后台关）、登录（不能在后台关）、备份、插件管理（不能在后台关） |
+| 关 | 单点登录、邮件、告警、评论、发布、写作、网站上线、访问统计、快传 |
 
-安全防护和插件管理发版以后也会放进来，默认开。在那之前，登录要的 `vault` 和 `safety` 两种能力由站点自己给。名单只管写了 `official = true` 的站点，别的站点照旧。
+用了插件管理，要把 `Kit` 换成它的 `LiveKit`；不想要的写 `[plugins.manager]` 加 `on = false`。
+
+名单只管写了 `official = true` 的站点，别的站点照旧。
 
 ## 站点怎么接
 
@@ -81,7 +89,7 @@ key = here.secret("vault_key")    # 用的时候再读，不要存到别处
 
 要自己创建插件的，例如要传一个函数，或者每台机器开的不一样、升级数据库时却要全部的，用 `here.kinds()` 拿到类：`{名字: 类}`，关着的也在内。
 
-用插件管理的，写 `Manager(folder, fixed=here.fixed)`。
+用插件管理的，写 `Manager(folder, fixed=here.fixed)`。写了 `[replace]` 的，建 `Kit` 时加上 `replace=here.replace`。
 
 ## 装和核对
 

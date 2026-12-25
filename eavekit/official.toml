@@ -1,5 +1,13 @@
 # 官方名单，由 tools/official.py 生成，不要手改。这些版本装在一起试过。
 
+[plugins.safety]  # 安全防护：加密存放、限频、封禁、操作记录
+version = "0.1.0"
+sha256 = "59369f6484792e0db980aa6cc1167b60fb35b69713cda653f3fadefa791b474d"
+web = "474e528652f6721e4e4d4f9e4d8890e0a5f63bd8b26e4042ae0482700ad25cad"
+on = true
+fixed = true
+args = { key = "secret:safety_key" }
+
 [plugins.login]  # 登录：通行密钥、动态码，不用密码
 version = "0.2.1"
 sha256 = "b45d91254b7b8caf7cc64c92def75047a8597ca50e70357f3251ffa082a78671"
@@ -12,6 +20,13 @@ version = "0.2.1"
 sha256 = "bd00cf19b7e4467edaaa31e6556d27d3c80585f1dc60fc9d65b8db9c715d997b"
 web = "fce0a521d5ffee1dee8623d622f0c2fb422e50c7f29cb612a873b23d3cfc8399"
 on = true
+
+[plugins.manager]  # 插件管理：在后台开关、安装、更新插件
+version = "0.1.0"
+sha256 = "ef70e7aa18703607d67e7f71db0f065dc008b59f0714cecaa51fdd3757e2d0f9"
+web = "264f7ac893ada25e6d3184b804233af41f05044e6d9cac2c00c6c0901c130d45"
+on = true
+fixed = true
 
 [plugins.sso]  # 单点登录：别的程序用这里的账号登录
 version = "0.2.1"
@@ -47,6 +62,12 @@ on = false
 version = "0.2.2"
 sha256 = "2c30dc082ec3ff7692a004c0a0e86a565904ab05a647a8603ea74a769209b0ef"
 web = "7d079b2b0aeee9b81695ff61fc22c845ef4ee32a496dc95a58d002182a0ec4ce"
+on = false
+
+[plugins.deploy]  # 网站上线：换上新做好的网站，能退回
+version = "0.1.1"
+sha256 = "2662bd4f86d7a6df301fade3ab318e0e773794e82e222739d5e4cbe379087a8e"
+web = "9ae056b4b8b56ff2c8da3a151548e339eb6aeaab9c41962a0219486dd21a0b4d"
 on = false
 
 [plugins.visits]  # 访问统计：每天多少人来，不记名

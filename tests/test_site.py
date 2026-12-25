@@ -74,7 +74,7 @@ def test_official_list_and_what_the_site_changes(tmp_path):
     by = {w.name: w for w in site.read(file).wanted}
     assert set(by) == {*base, "door"} and by["login"].on and by["login"].fixed and not by["sso"].on
     assert by["mail"].on and by["mail"].version == base["mail"]["version"] and by["mail"].web == base["mail"]["web"]  # 写到了就是要，版本用名单里的
-    assert not by["backup"].on and site.read(file).fixed == {"login"}
+    assert not by["backup"].on and site.read(file).fixed == {"login", "safety", "manager"}
     file.write_text(f'official = true\n[plugins.mail]\nversion = "9.9.9"\nsha256 = "{"a" * 64}"\n')
     mail = next(w for w in site.read(file).wanted if w.name == "mail")
     assert mail.version == "9.9.9" and mail.web == ""  # 自己写了版本的，不混着用名单里的哈希

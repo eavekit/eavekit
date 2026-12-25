@@ -14,6 +14,13 @@ EVENTS = frozenset({"file.text", "file.replaced", "file.derived", "file.purged"}
 AFTER: frozenset[str] = frozenset()  # 提交以后才发的事件，还没有公用的
 HOST_ONLY = frozenset({"machine", "step_up", "people", "storage"})  # 直接用 host 上的函数，插件还不能替站点提供
 COMMON = frozenset(n.split(".")[0] for n in SLOTS | EVENTS | AFTER)  # 公用的名字开头，写错了要报错
+# 协议第 8 节的能力，和给人看的说法，搜索和筛选用
+CAPABILITIES = {
+    "login": "登录", "step_up": "重新验证身份", "sso": "单点登录", "people": "查人", "contacts": "联系方式",
+    "storage": "放文件的目录", "machine": "核对节点",
+    "vault": "加密存放", "safety": "限频和封禁", "mail": "寄邮件", "notify": "通知", "approval": "审批", "content": "网站内容",
+    "github": "读 GitHub 仓库", "files": "文件", "search": "检索",
+}
 SITE = "site."  # 只在一个站点里用的位置和事件以它开头，不核对
 
 

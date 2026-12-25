@@ -26,7 +26,7 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-from . import settings
+from . import settings, wants
 from .errors import KitError, Refuse
 from .plugin import Plugin
 
@@ -73,6 +73,7 @@ class SiteFile:
     folder: Path
     wanted: tuple[Wanted, ...]
     secrets: Mapping[str, str] = field(repr=False)
+    replace: Mapping[str, str] = field(default_factory=dict)  # 用别的插件顶替某个依赖，交给 Kit(..., replace=here.replace)
 
     def plugins(self) -> list[Plugin]:
         """按写的把插件建出来，on = false 的不建。装着的版本和写的不一样就报错。"""
@@ -224,7 +225,7 @@ def read(file: str | Path) -> SiteFile:
     写了 official = true 的，先放进官方名单，再用文件里写的盖上去。"""
     file = Path(file)
     told = tomllib.loads(file.read_text("utf-8"))
-    if odd := sorted(set(told) - {"official", "plugins", "secrets"}):
+    if odd := sorted(set(told) - {"official", "plugins", "replace", "secrets"}):
         raise KitError(f"配置文件里有不认识的 {'、'.join(odd)}")
     base, mine = official() if told.get("official") else {}, told.get("plugins", {})
     wanted = []
@@ -243,7 +244,10 @@ def read(file: str | Path) -> SiteFile:
     keys = told.get("secrets", {})
     if bare := sorted(k for k, v in keys.items() if not re.fullmatch(r"env:[A-Za-z_][A-Za-z0-9_]*|file:.+", str(v))):
         raise KitError(f"密钥 {'、'.join(bare)} 不要直接写在文件里，写 env:环境变量名 或 file:文件")
-    return SiteFile(file.parent, tuple(wanted), keys)
+    replace = told.get("replace", {})
+    if odd := sorted(k for k, v in replace.items() if not wants.PROJECT.fullmatch(k) or v != wants.SITE and not wants.PROJECT.fullmatch(str(v))):
+        raise KitError(f"[replace] 里的 {'、'.join(odd)} 写得不对，两边都要写「组织/仓库」，右边也可以写 site")
+    return SiteFile(file.parent, tuple(wanted), keys, replace)
 
 
 def main() -> None:

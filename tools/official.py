@@ -13,37 +13,33 @@ from pathlib import Path
 ROOT = Path(__file__).parent.parent
 FILE = ROOT / "eavekit/official.toml"
 # 名字: (中文名, 一句话, 版本, 默认开不开, 能不能在后台关)
-# 网站上线还没写入口点，等它出新版再放进来；安全防护和插件管理发版后也放进来，默认开
 PLUGINS = {
+    "safety": ("安全防护", "加密存放、限频、封禁、操作记录", "0.1.0", True, True),
     "login": ("登录", "通行密钥、动态码，不用密码", "0.2.1", True, True),
     "backup": ("备份", "加密备份、恢复演练、异地备份", "0.2.1", True, False),
+    "manager": ("插件管理", "在后台开关、安装、更新插件", "0.1.0", True, True),
     "sso": ("单点登录", "别的程序用这里的账号登录", "0.2.1", False, False),
     "mail": ("邮件", "往一个邮箱寄信，别的插件用它", "0.2.1", False, False),
     "alerts": ("告警", "哪里不对，马上通知", "0.2.1", False, False),
     "comments": ("评论", "网站上的评论，先审后发", "0.2.1", False, False),
     "publish": ("发布", "把内容送到 GitHub 仓库", "0.2.2", False, False),
     "writing": ("写作", "在后台写文章，配合发布用", "0.2.2", False, False),
+    "deploy": ("网站上线", "换上新做好的网站，能退回", "0.1.1", False, False),
     "visits": ("访问统计", "每天多少人来，不记名", "0.1.1", False, False),
     "transfer": ("快传", "同一个网里的设备传文件", "0.1.2", False, False),
 }
 TRY = '''
 import sys
 from pathlib import Path
-from types import SimpleNamespace
-from eavekit import Kit, site, testing
+from eavekit import site, testing
+from eavekit_manager import LiveKit as Kit
 
-class Vault:
-    seal = staticmethod(lambda use, text: text)
-    open = staticmethod(lambda use, text: text)
-    tag = staticmethod(lambda use, value: "0" * 32)
-
-safety = SimpleNamespace(limiter=lambda n, s: SimpleNamespace(hit=lambda who: True), banned=lambda db, who: False, strike=lambda *a, **k: None, ban=lambda *a, **k: {})
 folder = Path(sys.argv[1])
 for name in ("few", "all"):
     here = site.read(folder / f"{name}.toml")
     host = testing.Site(folder, {"people", "storage", "step_up"})
     host.stored |= here.settings
-    kit = Kit(host, here.plugins(), {"vault": Vault(), "safety": safety})
+    kit = Kit(host, here.plugins())
     kit.prepare()
     kit.router()
     kit.start()
@@ -83,10 +79,11 @@ def main() -> None:
 def attempt() -> None:
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
-        few = 'official = true\n[plugins.login]\nsettings = { login_origin = "https://admin.example.com" }\n'
+        few = 'official = true\n[plugins.login]\nsettings = { login_origin = "https://admin.example.com" }\n[secrets]\nsafety_key = "file:key"\n'
         (root / "few.toml").write_text(few)
         (root / "all.toml").write_text(few + "".join(f"[plugins.{n}]\n" for n in PLUGINS if n != "login"))
         (root / "try.py").write_text(TRY, "utf-8")
+        subprocess.run([sys.executable, "-m", "eavekit.site", str(root / "few.toml"), "--new-key", "safety_key"], cwd=ROOT, check=True)
         vendor, python = Path.home() / ".cache/eavekit-official", root / "env/bin/python"
         subprocess.run([sys.executable, "-m", "eavekit.site", str(root / "few.toml"), "--get", str(vendor)], cwd=ROOT, check=True)
         subprocess.run([sys.executable, "-m", "venv", str(root / "env")], check=True)

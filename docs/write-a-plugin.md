@@ -186,7 +186,8 @@ export const createDrinks = ({ api }) => ({
 
 1. [说明](plugin-readme.md)写好，图标照[画法](icons.md)来一个。
 2. [测试](test-a-plugin.md)写够：谁能进，谁进不来，装上、升级、停了再开。
-3. 想能在后台里点一下就装，照[协议第 14 节](../PROTOCOL.md#14-在后台开关安装更新试用)写。`pyproject.toml` 里要有入口点，模板已经写好，老插件自己补上：
+3. 要和别的插件一起装的，写 `project`、`depends` 和 `suggests`，见[协议第 3 节](../PROTOCOL.md#3-声明一个插件已定)。
+4. 想能在后台里点一下就装，照[协议第 14 节](../PROTOCOL.md#14-在后台开关安装更新试用)写。`pyproject.toml` 里要有入口点，模板已经写好，老插件自己补上：
 
    ```toml
    [project.entry-points."eavekit.plugins"]

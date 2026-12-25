@@ -17,7 +17,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from . import after as _after
-from . import protocol, settings, tables
+from . import protocol, settings, tables, wants
 from .errors import KitError, Refuse
 from .host import Host
 from .jobs import Jobs, Line, TaskState
@@ -123,7 +123,8 @@ class _NoNotify:
 _STAND_INS: dict[str, Any] = {"notify": _NoNotify()}
 
 
-def _ordered(plugins: Iterable[Plugin]) -> list[Plugin]:
+def _ordered(plugins: Iterable[Plugin], replace: Mapping[str, str]) -> list[Plugin]:
+    plugins = list(plugins)
     by_name: dict[str, Plugin] = {}
     for p in plugins:
         if not p.name:
@@ -137,6 +138,7 @@ def _ordered(plugins: Iterable[Plugin]) -> list[Plugin]:
             if other := giver.setdefault(what, p):
                 if other is not p:
                     raise KitError(f"插件 {other.name} 和 {p.name} 都提供 {what}，只能装一个")
+    depends = wants.check(plugins, replace)
     out: list[Plugin] = []
     state: dict[str, int] = {}
 
@@ -149,6 +151,8 @@ def _ordered(plugins: Iterable[Plugin]) -> list[Plugin]:
         for r in p.requires:
             if r not in by_name:
                 raise KitError(f"插件 {p.name} 依赖 {r}，但没有装")
+            visit(by_name[r])
+        for r in depends[p.name]:
             visit(by_name[r])
         for n in p.needs:
             if n in giver and giver[n] is not p:
@@ -164,12 +168,15 @@ def _ordered(plugins: Iterable[Plugin]) -> list[Plugin]:
 class Kit:
     task_threads = 2  # kit.tick() 同时最多跑几个定时任务，每个占一条数据库连接
 
-    def __init__(self, host: Host, plugins: Iterable[Plugin] = (), provide: Mapping[str, Any] | None = None) -> None:
-        """provide 是站点自己给的能力。功能还没拆成插件时先由站点顶着，拆完换成插件，用的一方不用改。"""
+    def __init__(self, host: Host, plugins: Iterable[Plugin] = (), provide: Mapping[str, Any] | None = None, replace: Mapping[str, str] | None = None) -> None:
+        """provide 是站点自己给的能力。功能还没拆成插件时先由站点顶着，拆完换成插件，用的一方不用改。
+
+        replace 是站点指定用别的插件顶替某个依赖：{项目名: 另一个项目名}，自己用 provide 给的写 "site"。"""
         self.host: Any = _Tracked(host)
         self.host.service = self.service
         self.public_routes: list[tuple[str, str, str]] = []  # 接口合并后才有：(方法, 地址, 为什么公开)
-        self.plugins = _ordered(plugins)
+        self.replace = dict(replace or {})
+        self.plugins = _ordered(plugins, self.replace)
         self._services: dict[str, Any] = dict(provide or {})
         self._owners: dict[str, Plugin] = {}
         self._stopped = False  # 已经停过了，再停就不再叫插件
