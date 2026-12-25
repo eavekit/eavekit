@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from eavekit import icon
+from eavekit import Plugin, icon
 
 HEAD = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">'
 GOOD = HEAD + '<path d="M4 6h16M4 12.5l3-2"/><g transform="translate(1 2)"><rect x="3" y="4" width="6" height="6" rx="1" fill="var(--eave-accent, currentColor)"/></g></svg>'
@@ -54,6 +54,10 @@ def test_anything_else_is_refused(inside):
 ])
 def test_broken_or_wrong_files(text):
     assert icon.clean(text) == ""
+
+
+def test_the_framework_has_one_too():
+    assert icon.of(Plugin()) != ""
 
 
 def test_plugin_without_icon():

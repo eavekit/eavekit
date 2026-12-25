@@ -48,8 +48,15 @@
 | <img src="icons/publish-tile.svg" width="56" alt="发布图标"> | 发布 | [`publish.svg`](icons/publish.svg) | 网页窗口 | 送上去的新版本 |
 | <img src="icons/writing-tile.svg" width="56" alt="写作图标"> | 写作 | [`writing.svg`](icons/writing.svg) | 笔和一行字 | 笔帽 |
 | <img src="icons/notes-tile.svg" width="56" alt="便签图标"> | 便签 | [`notes.svg`](icons/notes.svg) | 一张便签 | 折起的角 |
+| <img src="icons/deploy-tile.svg" width="56" alt="网站上线图标"> | 网站上线 | [`deploy.svg`](icons/deploy.svg) | 服务器的托盘 | 换上去的那一版 |
+| <img src="icons/downloads-tile.svg" width="56" alt="软件下载图标"> | 软件下载 | [`downloads.svg`](icons/downloads.svg) | 接东西的托盘 | 落下来的安装包 |
+| <img src="icons/visitor-tile.svg" width="56" alt="访客登录图标"> | 访客登录 | [`visitor.svg`](icons/visitor.svg) | 挂着的访客牌 | 牌上的头像 |
+| <img src="icons/visits-tile.svg" width="56" alt="访问统计图标"> | 访问统计 | [`visits.svg`](icons/visits.svg) | 一排柱子 | 人最多的那天 |
+| <img src="icons/sponsor-tile.svg" width="56" alt="赞助名单图标"> | 赞助名单 | [`sponsor.svg`](icons/sponsor.svg) | 敞着口的盒子 | 放进来的一枚 |
+| <img src="icons/manager-tile.svg" width="56" alt="插件管理图标"> | 插件管理 | [`manager.svg`](icons/manager.svg) | 摆好的三格 | 正要装上的一个 |
+| <img src="icons/safety-tile.svg" width="56" alt="安全防护图标"> | 安全防护 | [`safety.svg`](icons/safety.svg) | 一面盾 | 盾后面护着的 |
 | <img src="icons/sunlatch-tile.svg" width="56" alt="窗闩图标"> | 窗闩 | [`sunlatch.svg`](icons/sunlatch.svg) | 两扇窗 | 横着的窗闩 |
 
 ## 主标志
 
-飞檐，在 [`brand/`](brand/)：`logo.svg` 跟随页面颜色，`logo-light.svg` 用在浅色底，`logo-dark.svg` 用在深色底。
+飞檐，在 [`brand/`](brand/)：`logo.svg` 跟随页面颜色，`logo-light.svg` 用在浅色底，`logo-dark.svg` 用在深色底。后台“插件”页里框架自己那一行用包里的 [`icon.svg`](../eavekit/icon.svg)，是缩成 24 格的同一个。
