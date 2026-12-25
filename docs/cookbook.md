@@ -108,6 +108,31 @@ class Printer:
 Kit(Site(), [Desk(), Shelf()], provide={"mail": Printer()})
 ```
 
+## 让别人指着你的东西
+
+评论、附件、通知常要说「这是书架上的第 1 本」。书架声明自己有哪种对象，再说清给某个人看时是什么样。
+
+```python
+from eavekit import Command, Kind, Shown
+
+
+class Library(Shelf):
+    kinds = (Kind("book", "书", "look"),)
+
+    def look(self, db, user, ids):
+        return {b.id: Shown(b.title, f"/shelf/{b.id}") for b in db.execute(select(books).where(books.c.id.in_(ids)))}
+
+
+kit = Kit(Site(), [Library()])
+with kit.host.session() as db:
+    assert kit.look(db, None, "book", [1, 99]) == {1: Shown("屋檐下", "/shelf/1")}
+    assert kit.look(db, None, "cd", [5]) == {5: Shown("已停用的内容", gone=True)}
+```
+
+- 一次收一批编号。这个人看不到的，不放进结果里。
+- 对方没装，得到「已停用的内容」，`gone` 是真，你的页面不会坏。
+- 种类的名字会存进数据库，发布后不改。
+
 ## 往公共位置放东西
 
 监控页想知道哪里不对，又不认识每个插件，就留一个位置，谁有话说谁来放。能用的位置见[协议第 6 节](../PROTOCOL.md#6-公共位置和事件已定)。
@@ -251,6 +276,68 @@ assert clock.rang == 1
 
 站点每分钟来问一次，到点的才跑。重启以后从头算，第一次来问就会跑一遍，所以任务要能重复跑。`last=True` 排在同一轮的最后，给要等别人写完再发送的用。
 
+每天固定钟点的，写 `at`，按站点的时间算：
+
+```python
+Task("早安", "ring", at="08:00")
+```
+
+跑没跑过记在表里，重启不会再来一遍。想马上跑一次，提交以后调 `kit.wake("报时")`。
+
+## 把设置写周全
+
+范围写在声明里，设置页、读的时候、存的时候都照它来，不用每处各查一遍。
+
+```python
+class Kettle(Plugin):
+    name = "kettle"
+    title = "水壶"
+    protocol = "0.1"
+    settings = (
+        Setting("kettle_heat", "烧到多少", 90, unit="度", least=40, most=100),
+        Setting("kettle_mode", "模式", "省电", choices=("省电", "快烧"), careful=("快烧",)),
+        Setting("kettle_teas", "常喝的茶", "龙井,普洱", many=True),
+    )
+
+
+kit = Kit(Site(), [Kettle()])
+assert kit.host.setting("kettle_teas") == ["龙井", "普洱"]
+assert kit.clean_setting("kettle_mode", "快烧") == ("快烧", True)
+try:
+    kit.clean_setting("kettle_heat", 120)
+except Refuse as no:
+    assert no.why == "烧到多少最大是 100度"
+```
+
+`clean_setting` 是设置页存之前调的，第二个值说要不要先验证身份。密码和钥匙写 `secret=True`，默认值只能是空文字，页面上就只显示填没填。
+
+## 给命令行加个动作
+
+```python
+import argparse
+
+
+class Mover(Plugin):
+    name = "mover"
+    title = "搬家"
+    protocol = "0.1"
+    commands = (Command("import", "从旧文件搬进来", "bring", options="ask"),)
+
+    def ask(self, parser):
+        parser.add_argument("file")
+
+    def bring(self, args):
+        print("搬", args.file)
+
+
+parser = argparse.ArgumentParser()
+Kit(Site(), [Mover()]).add_commands(parser.add_subparsers())
+args = parser.parse_args(["mover", "import", "old.json"])
+assert not args.run(args)
+```
+
+返回空或 0 是成功，别的数字是失败。
+
 ## 公开一个接口
 
 不用登录就能调的，写明为什么公开。站点看 `kit.public_routes`，一眼看全。
@@ -345,3 +432,23 @@ class Safe(Plugin):
 ```
 
 写进 `needs`，没有这种能力的站点就装不上，不会悄悄少一道门。
+
+## 前端：放东西、快捷键、搬过家的地址
+
+```js
+import { createKit, definePlugin } from 'eavekit-web'
+
+const shelf = definePlugin({
+  name: 'shelf',
+  protocol: '0.1',
+  menus: [{ path: '/shelf', title: '书架', component: {} }],
+  slots: { 'site.home': () => '今天读点什么' },
+  keys: { b: { title: '找书', run: () => {} } },
+  moved: { '/books': '/shelf' }
+})
+
+const kit = createKit({ host: {}, plugins: [shelf] })
+kit.slot('site.home').map(({ plugin, value }) => `${plugin}：${value()}`) // ['shelf：今天读点什么']
+```
+
+页面和按键的样子仍由站点定，插件只给数据和逻辑。`kit.keys` 和 `kit.moved` 交给站点统一登记，两个插件抢同一个键会报错。搬走的旧地址长期留着，别人收藏的链接才不会断。

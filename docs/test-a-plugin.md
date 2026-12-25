@@ -1,6 +1,6 @@
 # 怎么测一个插件
 
-模板里已经带着一个假站点（`tests/conftest.py`）和每个插件都要过的几条（`tests/test_rules.py`），你只管写自己的。
+框架带着一个假站点，装上插件就能测。模板里每个插件都要过的几条（`tests/test_rules.py`）也写好了，你只管写自己的。
 
 ```bash
 pytest                              # SQLite，几秒
@@ -13,60 +13,71 @@ pytest                              # SQLite，几秒
 EAVEKIT_TEST_DB=postgresql+psycopg://用户:密码@127.0.0.1/空库 pytest
 ```
 
-## 现成的帮手
+## 现成的假站点
 
-| 名字 | 干什么 |
-|---|---|
-| `site` | 假站点。`site.stored["notes_max"] = "1"` 改设置，`site.session()` 开会话 |
-| `kit` | 建好表、启动了的 `Kit`，测完自动停 |
-| `client` | 请求头 `x-can` 里写着有哪些权限，去掉就是没登录 |
-| `check.problems(kit)` | 说明和代码对不对得上，有没有伸手到别人家里 |
-| `check.no_commit(db)` | 包住给别人用的函数，它自己提交就报错 |
-| `kit.settle()` | 等「提交成功以后再做」的事做完 |
-
-假站点只给一个数据库连接，一个请求占了两个就会卡住，几秒后报错。人多时才会出的毛病，在这里就现形。
-
-## 该测什么
-
-拿便签当例子。这一段能直接跑：
+`eavekit.testing` 只在测试里用，要装 `httpx`。`lab` 建好表、启动插件，用完关掉：
 
 ```python
 import pytest
-from eavekit import Kit, Migration, Plugin, check
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
+from eavekit import Kit, Migration, Plugin, check, testing
+from notes import Notes
 from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine, insert, select, text
 from sqlalchemy.orm import Session
 
 from mysite import Site
-from notes import Notes, kit as example
 
 
 @pytest.fixture
-def web():
-    kit = Kit(Site(), [Notes()])
-    kit.prepare()
-    app = FastAPI()
-    app.include_router(kit.router())
-    return TestClient(app)
+def lab(tmp_path):
+    with testing.lab(tmp_path, Notes()) as it:
+        yield it
 ```
+
+| 写法 | 得到什么 |
+|---|---|
+| `lab.client()` | 没登录的人 |
+| `lab.client("")` | 登录了，什么权限也没有 |
+| `lab.client("notes:edit", id=2)` | 有这个权限的 2 号 |
+| `lab.site.stored["notes_max"] = 1` | 改设置 |
+| `lab.site.session()` | 开一个会话 |
+| `lab.site.verified = False` | 没验证过身份，`step_up` 不放行 |
+| `lab.site.audits`、`lab.site.notices` | 记过哪些操作，发过哪些通知 |
+| `lab.kit.settle()` | 等「提交成功以后再做」的事做完 |
+| `testing.lab(tmp_path, Desk(), provide={"mail": Fake()})` | 别的插件的能力，自己给个假的 |
+
+它只有一条数据库连接，一个请求占了两条就会卡住，几秒后报错。人多时才会出的毛病，在这里就现形。
+
+## 该测什么
+
+拿便签当例子，都能直接跑。
 
 **谁能进，谁进不来。** 每个接口都要有，这是框架替不了你的。
 
 ```python
-def test_who_may(web):
-    assert web.get("/notes/count").status_code == 200
-    assert web.post("/notes", json={"text": "x"}).status_code == 401
-    assert web.post("/notes", json={"text": "x"}, headers={"x-key": "owner"}).status_code == 200
+@pytest.mark.parametrize("who,status", [(None, 401), ("", 403), ("notes:edit", 200)])
+def test_who_may_write(lab, who, status):
+    assert lab.client(who).post("/notes", json={"text": "x"}).status_code == status
+
+
+def test_anyone_may_count(lab):
+    assert lab.client().get("/notes/count").status_code == 200
 ```
 
-有「只能动自己的」这种规矩时，再加一条：用另一个人的身份去改，要被拒绝。
+有「只能动自己的」这种规矩时，再加一条：换个 `id` 去改，要被拒绝。
+
+**设置管不管用。**
+
+```python
+def test_full(lab):
+    lab.site.stored["notes_max"] = 1
+    assert lab.client("notes:edit").post("/notes", json={"text": "x"}).json() == {"ok": False}
+```
 
 **好不好维护。**
 
 ```python
-def test_easy_to_maintain():
-    assert check.problems(example) == []
+def test_easy_to_maintain(lab):
+    assert check.problems(lab.kit) == []
 ```
 
 **给别人用的函数不自己提交。**

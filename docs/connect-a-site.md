@@ -26,10 +26,10 @@ from fastapi import Body, Depends, FastAPI, Header, HTTPException
 from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine, insert, select
 from sqlalchemy.orm import Session
 
-from eavekit import Host, Kit
+from eavekit import Host, Kit, on_sqlite
 
 log = logging.getLogger(__name__)
-engine = create_engine("sqlite:///shop.db")
+engine = on_sqlite(create_engine("sqlite:///shop.db"))
 mine = MetaData()
 accounts = Table("accounts", mine, Column("id", Integer, primary_key=True), Column("key", String(40), unique=True),
                  Column("perms", String(200), nullable=False, server_default=""))
@@ -79,7 +79,9 @@ class Shop(Host):
 - `db()` 和 `user()` 要用**同一个**取会话的函数，这里都是 `one_db`。不然一个请求占两个连接，人一多就互相等。
 - `user()` 给出的对象要有 `id`，是不会变的整数。其余的插件不碰，原样传回 `can`。
 - `setting()` 只读内存。它随时会被调，不能在里面连数据库。
+- 用 SQLite 的，`create_engine` 外面包一层 `on_sqlite`，不然做到一半的事撤不干净。用 PostgreSQL 的不用。
 - 前面有反向代理的，改写 `client_ip`，不然所有人看起来都从同一个地址来。
+- 服务器时区和站点不同的，改写 `now`，不然「每天早上八点」会跑在别的钟点。
 
 别的函数都有默认做法，用到再写，见[速查](api.md#host)。
 
@@ -97,8 +99,12 @@ kit = Kit(Shop(), [Notes()])
 
 ```python
 mine.create_all(engine)
+assert "建表 notes_items" in kit.plan()
 kit.prepare()
+assert kit.plan() == []
 ```
+
+`kit.plan()` 只看不改，列出接下来要做什么，升级前先看一眼。
 
 `kit.prepare()` 建表、补列、做升级步骤，做过的不再做。同一时间只让一个进程跑。
 
@@ -144,27 +150,29 @@ app.include_router(kit.router(), prefix="/admin/api")
 不用自己抄一份清单，插件都报上来了：
 
 ```python
-SECRET = {"mail_password", "publish_key"}
+def shown(s):
+    value = kit.host.setting(s.key)
+    return ("已填" if value else "没填") if s.secret else value
 
 
-def shown(key):
-    value = kit.host.setting(key)
-    return ("已填" if value else "没填") if key in SECRET else value
+def just_verified(me) -> bool:
+    return True  # 真的站点在这里看，他是不是刚验证过身份
 
 
 @app.get("/admin/settings")
 def all_settings(me=kit.host.user("site:settings")):
-    return [{"key": s.key, "name": s.name, "help": s.help, "value": shown(s.key)} for s in kit.settings]
+    return [{"key": s.key, "name": s.name, "help": s.help, "unit": s.unit, "choices": s.choices, "value": shown(s)} for s in kit.settings]
 
 
 @app.post("/admin/settings/{key}")
 def save(key: str, value: str = Body(embed=True), me=kit.host.user("site:settings"), db: Session = Depends(one_db)):
-    if key not in {s.key for s in kit.settings}:
-        raise HTTPException(404, "没有这个设置")
-    if db.execute(stored.update().where(stored.c.key == key).values(value=value)).rowcount == 0:
-        db.execute(insert(stored).values(key=key, value=value))
+    good, careful = kit.clean_setting(key, value)
+    if careful and not just_verified(me):
+        raise HTTPException(428, "先验证一下身份")
+    if db.execute(stored.update().where(stored.c.key == key).values(value=str(good))).rowcount == 0:
+        db.execute(insert(stored).values(key=key, value=str(good)))
     db.commit()
-    settings[key] = value
+    settings[key] = str(good)
     return {"ok": True}
 
 
@@ -172,11 +180,12 @@ with Session(engine) as db:
     settings.update({r.key: r.value for r in db.execute(select(stored))})
 ```
 
+- `kit.clean_setting` 核对范围和类型，不合要求的直接告诉填的人，例如「最多几条要填整数」。没有这个设置就回 404。
 - 新的值放在请求体里，不放网址里。网址会进访问日志。
-- 密码和钥匙只说填没填，不把内容还给页面。`SECRET` 里写上你装的插件有哪些。
-- 先提交，再改内存里的那份。存成文字没关系，框架会照插件声明的默认值转成数字或开关。
+- 密码和钥匙只说填没填，不把内容还给页面。装带保密设置的插件，站点要有 `vault` 能力，存之前封起来，读进内存时再打开。
+- 先提交，再改内存里的那份。存成文字没关系，读的时候会转回声明的类型。
 
-权限页同样读 `kit.permissions`。
+权限页同样读 `kit.permissions`。监控页想看定时任务跑得怎样，读 `kit.task_states`。
 
 ## 7. 开门
 
@@ -195,6 +204,7 @@ with TestClient(app) as web:
     assert web.post(url, json=note, headers=boss).json() == {"ok": True}
 
     assert web.get("/admin/settings", headers=helper).status_code == 403
+    assert web.post("/admin/settings/notes_max", json={"value": "很多"}, headers=boss).json() == {"detail": "最多几条要填整数"}
     assert web.post("/admin/settings/notes_max", json={"value": "2"}, headers=boss).json() == {"ok": True}
     assert web.get("/admin/settings", headers=boss).json()[0]["value"] == 2
     assert web.post(url, json=note, headers=boss).json() == {"ok": False}
@@ -217,6 +227,19 @@ export const kit = createKit({
 把 `kit.menus` 交给站点的路由和侧栏。页面自己写，用自己的样式。`api` 和 `can` 要做到什么，见[协议第 10 节](../PROTOCOL.md#10-前端已定)。
 
 插件的图标嵌进页面之前，用 `eavekit.icon.of(插件)` 取，它会按白名单过滤一遍。
+
+## 命令行
+
+插件自带的命令行动作，例如导入旧数据，挂到站点自己的命令行程序下：
+
+```python
+import argparse
+
+parser = argparse.ArgumentParser(prog="shop")
+kit.add_commands(parser.add_subparsers(required=True))
+```
+
+写成 `shop 插件名 动作`。取到 `args = parser.parse_args()` 以后，`args.run(args)` 就是去做，返回 0 或空是成功。便签没有命令，写法见[常用写法](cookbook.md#给命令行加个动作)。
 
 ## 和自己的升级工具一起用
 

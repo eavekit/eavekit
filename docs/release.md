@@ -45,11 +45,12 @@ git push origin v0.2.0
 
 1. 下载新的 `eavekit-*.whl` 放进 `vendor/`，删掉旧的。
 2. 重新安装，跑一遍测试。
-3. 用到了新版才有的东西，再改 `pyproject.toml` 里的下限，例如 `eavekit>=0.1.3,<0.2`。没用到就不改，让还在旧版的站点也装得上。
+3. `.github/workflows/check.yml` 里 `plugin.yml@v0.1.4` 的版本跟着换。
+4. 用到了新版才有的东西，再改 `pyproject.toml` 里的下限，例如 `eavekit>=0.1.3,<0.2`。没用到就不改，让还在旧版的站点也装得上。
 
 ## 公用的检查
 
-插件仓库的 `.github/workflows/check.yml` 只引用[框架仓库里的那一份](../.github/workflows/plugin.yml)，不要另写。它依次做：
+插件仓库的 `.github/workflows/check.yml` 只引用[框架仓库里的那一份](../.github/workflows/plugin.yml)，后面写死版本，不要另写。它依次做：
 
 1. 看提交里有没有自动加的署名
 2. `ruff check .`

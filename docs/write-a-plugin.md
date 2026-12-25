@@ -28,7 +28,7 @@ eavekit_drinks/
   store.py      表和升级步骤
   service.py    真正做事的函数，不认识 HTTP，不提交
   icon.svg      图标，可以没有
-tests/          带着一个假站点，直接能测
+tests/          每个插件都要过的几条，已经写好
 web/            前端一半
 docs/           头图和长文
 vendor/         框架的安装包

@@ -42,7 +42,7 @@ EAVEKIT_TEST_DB=postgresql+psycopg://用户:密码@127.0.0.1/空库 pytest tests
 
 `tests/test_docs.py` 盯着这几件事，漏了就不过：
 
-- 文档里的 Python 例子都要能跑。只是截取一段、单独跑不了的，前面写一行 `<!-- 片段 -->`。
+- 文档里的 Python 和前端例子都要能跑。只是截取一段、单独跑不了的，前面写一行 `<!-- 片段 -->`。
 - 仓库里互相指的链接和标题都在。
 - 公开的名字都写进了[速查](api.md)，不多不少。
 - 每一种 `KitError` 都写进了[报错对照](troubleshooting.md)。

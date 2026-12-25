@@ -5,6 +5,7 @@ import dataclasses
 import inspect
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -25,9 +26,9 @@ def title(page: Path) -> str:
     return str(page.relative_to(ROOT))
 
 
-def blocks(page: Path) -> list[str]:
+def blocks(page: Path, kind: str = "python") -> list[str]:
     text = page.read_text("utf-8")
-    return [m[3] for m in FENCE.finditer(text) if m[2] == "python" and not text[: m.start()].endswith(PIECE)]
+    return [m[3] for m in FENCE.finditer(text) if m[2] == kind and not text[: m.start()].endswith(PIECE)]
 
 
 def prose(page: Path) -> str:
@@ -51,6 +52,19 @@ def test_examples_run(page, tmp_path):
     env = {**os.environ, "PYTHONPATH": f"{tmp_path}{os.pathsep}{ROOT / 'examples'}", "PYTHONIOENCODING": "utf-8"}
     done = subprocess.run([sys.executable, "-W", "ignore", *how, str(file)], cwd=tmp_path, env=env, capture_output=True, text=True, encoding="utf-8")
     assert done.returncode == 0, done.stdout + done.stderr
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="没有装 node")
+@pytest.mark.parametrize("page", [p for p in PAGES if blocks(p, "js")], ids=title)
+def test_front_examples_run(page, tmp_path):
+    """引用了站点自己页面的（./ 开头），这里没有那些文件，只查写法。"""
+    (tmp_path / "node_modules").mkdir()
+    (tmp_path / "node_modules/eavekit-web").symlink_to(ROOT / "web")
+    for i, code in enumerate(blocks(page, "js")):
+        file = tmp_path / f"{i}.mjs"
+        file.write_text(code, "utf-8")
+        done = subprocess.run(["node", *(["--check"] if "'./" in code else []), str(file)], capture_output=True, text=True, encoding="utf-8")
+        assert done.returncode == 0, done.stderr
 
 
 def anchors(page: Path) -> set[str]:
