@@ -1,3 +1,5 @@
+<img src="docs/brand/banner.svg" width="100%" alt="屋檐 EaveKit">
+
 # 屋檐 EaveKit
 
 让不同的网站后台共用同一批功能插件的薄框架。站点出登录、数据库和外观，插件出功能，框架把两边接起来。
@@ -13,6 +15,7 @@
 | [docs/connect-a-site.md](docs/connect-a-site.md) | 站点怎么接 |
 | [docs/upgrade.md](docs/upgrade.md) | 怎么升级 |
 | [docs/plugin-readme.md](docs/plugin-readme.md) | 插件的说明怎么写 |
+| [docs/icons.md](docs/icons.md) | 图标怎么画，和现有的一套图标 |
 | [examples/](examples/) | 便签：最小的插件和站点，带说明和前端一半 |
 | `eavekit.check` | 检查插件好不好维护，放进测试里用 |
 | [CHANGELOG.md](CHANGELOG.md) | 每一版协议改了什么 |
