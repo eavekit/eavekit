@@ -240,6 +240,7 @@ class Drive(Plugin):
 | `notify` | `send(...)`、`withdraw(...)` | 见下。没装时给一个什么也不做、返回 0 的，用的一方不用先判断 |
 | `approval` | `rule`、`needed`、`approvers`、`ask`、`waiting`、`withdraw` | 见下 |
 | `files` | `save`、`open`、`copy`、`can_see(db, user, 编号)` | 能不能看以它为准，引用的一方不能把别人看不到的借出去 |
+| `files.photos` | `visible(db, user, 查询)`、`show`、`set_labels`、`save_text`、`path` | 网盘里的照片，给照片识别用，谁看得到和网盘一样。只有网盘提供，写法见它的 `photos.py` |
 | `search` | `changed`、`forget`、`find` | 内容变了告诉它，由它决定怎么建索引。见下 |
 | `search.passages` | `find(db, user, 问题, folder=None)` | 按一句问话挑出最相关的几段原文，给「拿资料回答问题」用。见下 |
 | `vault` | `seal(用途, 文字)`、`open(用途, 密文)`、`tag(用途, 值)` | 加密存放，明文不落库、不进日志。三个都返回文字。换了用途就解不开，解不开抛 `ValueError`，不返回空。`tag` 是带密钥的摘要，同样的用途和值永远得到同样的结果，用来查重和查找，还原不出原文。换密钥时旧的密文还要解得开。密钥由站点从环境变量或服务器上的文件读，创建插件时传进去，不进数据库 |
