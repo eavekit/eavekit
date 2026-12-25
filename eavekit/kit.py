@@ -299,6 +299,23 @@ class Kit:
                     log.exception("插件 %s 的 %s 出错", p.name, name)
         return out
 
+    def ask(self, db: Session, name: str, *args: Any) -> tuple[list[tuple[str, Any]], list[str]]:
+        """和 slot 一样问一遍，另外告诉你哪些插件出错了：([(插件名, 结果)], [出错的插件名])。分得清「没有」和「没取到」。
+
+        每个插件收到 (db, 参数...)，各在一个保存点里，出错的撤回自己那段，不影响别的。"""
+        protocol.known("位置", protocol.SLOTS, name)
+        out, failed = [], []
+        for p in self.plugins:
+            if fn := p.slots.get(name):
+                try:
+                    with db.begin_nested():
+                        got = fn(db, *args)
+                    out.append((p.name, got))
+                except Exception:  # noqa: BLE001
+                    log.exception("插件 %s 的 %s 出错", p.name, name)
+                    failed.append(p.name)
+        return out, failed
+
     def emit(self, event: str, *args: Any) -> None:
         """告诉别的插件发生了什么，例如文件的正文变了。按安装顺序调用，出错直接抛给调用方。"""
         protocol.known("事件", protocol.EVENTS, event)

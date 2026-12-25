@@ -21,6 +21,9 @@ jobs:
         options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: 提交里不带自动加的署名
+        run: "! git log --format='%h %an %ae %cn %ce %B' | grep -inE 'co-authored-by|generated (by|with)|claude|anthropic'"
       - uses: actions/setup-python@v5
         with: { python-version: '3.12', cache: pip, cache-dependency-path: pyproject.toml }
       - uses: actions/setup-node@v4

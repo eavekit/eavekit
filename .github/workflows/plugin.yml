@@ -21,12 +21,17 @@ jobs:
         options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
     steps:
       - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: 提交里不带自动加的署名
+        run: "! git log --format='%h %an %ae %cn %ce %B' | grep -inE 'co-authored-by|generated (by|with)|claude|anthropic'"
       - uses: actions/setup-python@v5
         with: { python-version: '3.12', cache: pip, cache-dependency-path: pyproject.toml }
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - name: 装插件和 vendor/ 里固定版本的框架
-        run: pip install -q --find-links vendor -e '.[${{ inputs.extras }}]' ruff build
+      - name: 先装 vendor/ 里的框架，再装插件，免得装到外面同名的包
+        run: |
+          pip install -q vendor/*.whl
+          pip install -q --find-links vendor -e '.[${{ inputs.extras }}]' ruff build
       - run: ruff check .
       - name: 测试，SQLite
         run: pytest -q

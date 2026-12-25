@@ -6,7 +6,7 @@ from .errors import KitError
 from .plugin import Plugin
 
 PROTOCOL = (0, 1)  # 0.x 还没稳定，小版本不同就当不兼容；1.0 起大版本变了才不兼容
-SLOTS = frozenset({"approvals.pending", "approvals.mine", "approvals.history", "project.tab", "monitor.queue"})
+SLOTS = frozenset({"approvals.pending", "approvals.mine", "approvals.history", "project.tab", "monitor.queue", "monitor.checks"})
 EVENTS = frozenset({"file.text", "file.replaced", "file.derived", "file.purged"})
 AFTER: frozenset[str] = frozenset()  # 提交以后才发的事件，还没有公用的
 HOST_ONLY = frozenset({"machine", "step_up", "people", "storage"})  # 直接用 host 上的函数，插件还不能替站点提供

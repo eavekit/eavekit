@@ -376,3 +376,24 @@ def test_after_knows_who_started_it(site):
     who.reset(token)
     kit.stop()
     assert got == ["小明"]
+
+
+# ---------------------------------------------------------------- 问一遍，并知道谁没答上来
+
+
+def test_ask_tells_who_failed_and_undoes_only_that_one(site):
+    def bad(db):
+        db.execute(insert(rows).values(id=1))
+        db.execute(text("SELECT * FROM no_such_table"))
+
+    def good(db):
+        db.execute(insert(rows).values(id=2))
+        return {"good-1": "快满了"}
+
+    kit = Kit(site, [make("bad", slots={"monitor.checks": bad}), make("good", slots={"monitor.checks": good}), make("quiet")])
+    with site.session() as db:
+        assert kit.ask(db, "monitor.checks") == ([("good", {"good-1": "快满了"})], ["bad"])
+        db.commit()
+        assert db.scalars(select(rows.c.id)).all() == [2]
+        with pytest.raises(KitError):
+            kit.ask(db, "monitor.check")

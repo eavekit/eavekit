@@ -1,5 +1,7 @@
 """图标的过滤：认识的才留，其余一律不要。"""
 
+from pathlib import Path
+
 import pytest
 
 from eavekit import icon
@@ -56,3 +58,8 @@ def test_broken_or_wrong_files(text):
 
 def test_plugin_without_icon():
     assert icon.of(object()) == ""
+
+
+@pytest.mark.parametrize("file", sorted(f for f in (Path(__file__).parent.parent / "docs/icons").glob("*.svg") if not f.stem.endswith("-tile")), ids=lambda f: f.stem)
+def test_our_own_icons(file):
+    assert icon.look(file.read_text("utf-8"))[1] == []

@@ -13,7 +13,7 @@ SHAPES = {"svg", "g", "path", "circle", "ellipse", "rect", "line", "polyline", "
 NUMBER = re.compile(r"-?[\d.]+%?")
 DRAWING = re.compile(r"[-+\d.eE,\sMmZzLlHhVvCcSsQqTtAa]*")
 MOVE = re.compile(r"((translate|rotate|scale|skewX|skewY|matrix)\([-\d.eE,\s]*\)\s*)*")
-COLORS = {"none", "currentColor", "var(--eave-accent, currentColor)"}
+COLORS = re.compile(r"none|currentColor|var\(--eave-accent, ?currentColor\)")
 RULES: dict[str, Any] = {
     **dict.fromkeys(("x", "y", "x1", "x2", "y1", "y2", "cx", "cy", "r", "rx", "ry", "width", "height"), NUMBER),
     **dict.fromkeys(("stroke-width", "stroke-miterlimit", "opacity", "fill-opacity", "stroke-opacity"), NUMBER),
