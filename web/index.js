@@ -43,29 +43,40 @@ export const PLACES = {
 // 除了上面这些，还有别的页面里的开头和末尾，例如 posts.start、posts.end，和只在一个站点用的 site.
 const isPlace = (name) => Object.hasOwn(PLACES, name) || /^[a-z][a-z0-9_-]*\.(start|end)$/.test(name) || /^site\../.test(name)
 
-// 一个插件的全部块。老插件只写 menus 的，每一页当成一块只适配了 page 的，old 是真
-function blocksOf(plugin) {
+// 一个插件的全部块。老插件只写 menus 的，每一页当成一块只适配了 page 的，old 是真。
+// 不认识的位置多半是新框架才有的，说一声就当没写；strict 时报错，给插件自己的测试查错字
+function blocksOf(plugin, strict = false) {
   const own = (plugin.blocks ?? []).map((b) => {
     const say = (what) => { throw new Error(`插件 ${plugin.name} 的 ${b.id ?? '一块'}${what}`) }
     const menu = plugin.menus?.find((m) => b.path && m.path === b.path)
-    const { id, fits = [], at = fits.slice(0, 1), order = 50 } = b
-    const all = { ...menu, ...b, fits, at, order, old: false, plugin: plugin.name, key: b.path ? `${plugin.name}:${b.path}` : `${plugin.name}.${id}` } // 有地址的按地址认，老插件改成新写法后，站长挪过的还在
+    const { id, order = 50 } = b, wrote = b.fits ?? [], fits = wrote.filter(isPlace), odd = [...wrote, ...(b.at ?? [])].filter((p) => !isPlace(p))
+    const wish = (b.at ?? []).filter(isPlace), at = wish.length ? wish : fits.slice(0, 1)
+    const path = b.path ?? (fits.includes('page') ? `/${plugin.name}/${id}` : undefined) // 没写地址的都用这个，换个站点链接也一样
+    const all = { ...menu, ...b, ...(path && { path }), fits, at, order, old: false, plugin: plugin.name, key: b.path ? `${plugin.name}:${b.path}` : `${plugin.name}.${id}` } // 有地址的按地址认，老插件改成新写法后，站长挪过的还在
     if (!/^[a-z][a-z0-9_]*$/.test(id ?? '')) say('没有写对 id')
     if (!all.title || !all.component) say('要写 title 和 component')
-    if (!fits.length) say('要在 fits 里写适配了哪些位置')
-    const odd = fits.find((p) => !isPlace(p))
-    if (odd) say(`写了不认识的位置 ${odd}`)
+    if (!wrote.length) say('要在 fits 里写适配了哪些位置')
+    if (odd.length && strict) say(`写了不认识的位置 ${odd[0]}`)
+    if (odd.length) console.warn(`插件 ${plugin.name} 的 ${id} 写了不认识的位置 ${odd.join('、')}，当它没写`)
     const extra = at.find((p) => !fits.includes(p))
     if (extra) say(`建议放在 ${extra}，但没有适配它`)
     if (!Number.isFinite(order)) say('的 order 要是数字')
     return all
   })
+  const lost = own.find((b, i) => !plugin.blocks[i].path && b.path && plugin.menus?.some((m) => m.path === b.path))
+  if (lost) throw new Error(`插件 ${plugin.name} 的 ${lost.id} 没写 path，默认的 ${lost.path} 已经是菜单里的一页。是同一页就写上 path`)
   const old = (plugin.menus ?? []).filter((m) => !own.some((b) => b.path && b.path === m.path)).map((m) => ({
     ...m, key: `${plugin.name}:${m.path}`, plugin: plugin.name, fits: ['page'], at: ['page'], order: 50, old: true
   }))
   const all = [...old, ...own], twice = all.find((b, i) => all.findIndex((x) => x.key === b.key) !== i)
   if (twice) throw new Error(`插件 ${plugin.name} 有两块都叫 ${twice.id ?? twice.path}`)
   return all
+}
+
+/** 单独查一个插件写得对不对，不对就抛错。一个个加载插件的站点先查再放进 createKit，坏的那个就不连累别的。 */
+export function checkPlugin(plugin, { strict = false } = {}) {
+  checkProtocol(plugin)
+  blocksOf(plugin, strict)
 }
 
 /** 算出每一块现在放在哪，返回 [{ block, places, why, forced, failed, wanted }]，按同一个位置里的先后排好。
@@ -93,7 +104,7 @@ export function arrange(blocks, { places = ['page'], moves = {}, broken = [], fi
   }).map((x, i) => [x, i]).sort(([a, i], [b, j]) => order(a.block) - order(b.block) || i - j).map(([x]) => x)
 }
 
-export function createKit({ host, plugins = [] }) {
+export function createKit({ host, plugins = [], strict = false }) {
   const names = plugins.map((p) => p.name)
   const twice = names.find((n, i) => names.indexOf(n) !== i)
   if (twice) throw new Error(`插件 ${twice} 装了两次`)
@@ -107,7 +118,7 @@ export function createKit({ host, plugins = [] }) {
   const menus = plugins.flatMap((p) => p.menus)
   const still = menus.find((m) => Object.hasOwn(moved, m.path))
   if (still) throw new Error(`${still.path} 还有页面在用，不能写进 moved`)
-  const blocks = plugins.flatMap(blocksOf)
+  const blocks = plugins.flatMap((p) => blocksOf(p, strict))
   // 往这个位置放了东西的插件，按安装先后：[{ plugin, value }]。没人放就是空的
   const slot = (name) => plugins.filter((p) => Object.hasOwn(p.slots ?? {}, name)).map((p) => ({ plugin: p.name, value: p.slots[name] }))
   return { host, names, has: (name) => names.includes(name), menus, slot, keys, moved, blocks, arrange: (now) => arrange(blocks, { can: host.can?.bind(host), ...now }) }

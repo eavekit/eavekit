@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { arrange, createKit, definePlugin, PROTOCOL } from './index.js'
+import { arrange, checkPlugin, createKit, definePlugin, PROTOCOL } from './index.js'
 
 const kit = (...plugins) => createKit({ host: {}, plugins: plugins.map(definePlugin) })
 
@@ -75,6 +75,23 @@ test('块：强制挪过的老插件，更新后适配了，提醒没了，位�
   assert.deepEqual([see(), see([{ id: 'all', path: '/a', fits: ['page', 'side'] }])], [[['side'], true], [['side'], false]])
 })
 test('块：写错了启动时报错', () => {
-  for (const [bad, why] of [[{ fits: [] }, /fits/], [{ fits: ['sied'] }, /sied/], [{ at: ['top'] }, /没有适配/], [{ id: 'X-1' }, /id/], [{ component: null }, /component/], [{ order: 'x' }, /order/]]) assert.throws(() => kit({ name: 'a', blocks: [block(bad)] }), why)
+  for (const [bad, why] of [[{ fits: [] }, /fits/], [{ at: ['top'] }, /没有适配/], [{ id: 'X-1' }, /id/], [{ component: null }, /component/], [{ order: 'x' }, /order/]]) assert.throws(() => kit({ name: 'a', blocks: [block(bad)] }), why)
   assert.throws(() => kit({ name: 'a', blocks: [block(), block()] }), /两块/)
+})
+
+test('块：不认识的位置当没写，strict 时才报错', (t) => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const got = kit({ name: 'a', blocks: [block({ fits: ['later', 'side'], at: ['later'] }), block({ id: 'gone', fits: ['later'] })] })
+  assert.deepEqual(got.blocks.map((b) => [b.fits, b.at]), [[['side'], ['side']], [[], []]])
+  assert.equal(got.arrange({ places: ['side'] }).find((x) => x.block.id === 'gone').why, 'nowhere')
+  assert.match(warn.mock.calls[0].arguments[0], /later/)
+  assert.throws(() => checkPlugin({ name: 'a', blocks: [block({ fits: ['sied'] })] }, { strict: true }), /sied/)
+  assert.throws(() => createKit({ host: {}, plugins: [definePlugin({ name: 'a', blocks: [block({ fits: ['sied'] })] })], strict: true }), /sied/)
+})
+
+test('块：能单独一页又没写地址的，地址是 /插件名/id，名字不变', () => {
+  const [b] = kit({ name: 'a', blocks: [block({ id: 'few', fits: ['side', 'page'] })] }).blocks
+  assert.deepEqual([b.path, b.key], ['/a/few', 'a.few'])
+  assert.equal(kit({ name: 'a', blocks: [block({ fits: ['side'] })] }).blocks[0].path, undefined)
+  assert.throws(() => kit({ name: 'a', menus: [{ path: '/a/few' }], blocks: [block({ id: 'few', fits: ['page'] })] }), /没写 path/)
 })

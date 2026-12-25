@@ -14,19 +14,19 @@ ROOT = Path(__file__).parent.parent
 FILE = ROOT / "eavekit/official.toml"
 # 名字: (中文名, 一句话, 版本, 默认开不开, 能不能在后台关)
 PLUGINS = {
-    "safety": ("安全防护", "加密存放、限频、封禁、操作记录", "0.1.0", True, True),
-    "login": ("登录", "通行密钥、动态码，不用密码", "0.2.1", True, True),
-    "backup": ("备份", "加密备份、恢复演练、异地备份", "0.2.1", True, False),
-    "manager": ("插件管理", "在后台开关、安装、更新插件", "0.1.0", True, True),
-    "sso": ("单点登录", "别的程序用这里的账号登录", "0.2.1", False, False),
-    "mail": ("邮件", "往一个邮箱寄信，别的插件用它", "0.2.1", False, False),
-    "alerts": ("告警", "哪里不对，马上通知", "0.2.1", False, False),
-    "comments": ("评论", "网站上的评论，先审后发", "0.2.1", False, False),
-    "publish": ("发布", "把内容送到 GitHub 仓库", "0.2.2", False, False),
-    "writing": ("写作", "在后台写文章，配合发布用", "0.2.2", False, False),
-    "deploy": ("网站上线", "换上新做好的网站，能退回", "0.1.1", False, False),
-    "visits": ("访问统计", "每天多少人来，不记名", "0.1.1", False, False),
-    "transfer": ("快传", "同一个网里的设备传文件", "0.1.2", False, False),
+    "safety": ("安全防护", "加密存放、限频、封禁、操作记录", "0.1.2", True, True),
+    "login": ("登录", "通行密钥、动态码，不用密码", "0.2.3", True, True),
+    "backup": ("备份", "加密备份、恢复演练、异地备份", "0.2.4", True, False),
+    "manager": ("插件管理", "在后台开关、安装、更新插件", "0.2.1", True, True),
+    "sso": ("单点登录", "别的程序用这里的账号登录", "0.2.3", False, False),
+    "mail": ("邮件", "往一个邮箱寄信，别的插件用它", "0.2.4", False, False),
+    "alerts": ("告警", "哪里不对，马上通知", "0.2.3", False, False),
+    "comments": ("评论", "网站上的评论，先审后发", "0.3.1", False, False),
+    "publish": ("发布", "把内容送到 GitHub 仓库", "0.2.3", False, False),
+    "writing": ("写作", "在后台写文章，配合发布用", "0.2.4", False, False),
+    "deploy": ("网站上线", "换上新做好的网站，能退回", "0.1.3", False, False),
+    "visits": ("访问统计", "每天多少人来，不记名", "0.1.5", False, False),
+    "transfer": ("快传", "同一个网里的设备传文件", "0.1.4", False, False),
 }
 TRY = '''
 import sys

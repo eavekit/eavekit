@@ -1,6 +1,6 @@
 {
   "name": "eavekit-web",
-  "version": "0.1.12",
+  "version": "0.1.13",
   "description": "屋檐的前端一半：核对插件，把菜单合起来",
   "private": true,
   "type": "module",

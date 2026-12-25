@@ -197,7 +197,8 @@ from eavekit import check, icon, testing
 | 名字 | 作用 |
 |---|---|
 | `definePlugin({ name, protocol, requires, menus, blocks, slots, keys, moved })` | 声明插件的前端一半。`blocks` 界面上的一块和它能放的位置，`slots` 往公共位置放东西，`keys` 快捷键，`moved` 旧地址到新地址 |
-| `createKit({ host, plugins })` | 核对重名、版本和依赖，给出 `names`、`has(name)`、`menus`、`slot(name)`、`keys`、`moved`、`blocks`、`arrange(now)` |
+| `checkPlugin(plugin, { strict })` | 单独查一个插件，不对就抛错。一个个加载插件的站点先查，坏的不连累别的。`strict` 时不认识的位置也算错，给测试用 |
+| `createKit({ host, plugins, strict })` | 核对重名、版本和依赖，给出 `names`、`has(name)`、`menus`、`slot(name)`、`keys`、`moved`、`blocks`、`arrange(now)` |
 | `arrange(blocks, { places, moves, broken, fixed, can, on })` | 算出每一块现在放在哪、为什么，返回 `[{ block, places, why, forced, failed, wanted }]`，已经排好先后。平时用 `kit.arrange`，不用再给 `can` |
 | `PLACES` | 公用的位置和给人看的名字 |
 | `PROTOCOL` | 协议版本，`[0, 1]` |
