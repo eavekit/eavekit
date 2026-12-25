@@ -450,3 +450,9 @@ def test_last_tasks_run_after_everything_else(site):
     with site.session() as db:
         kit.run_tasks(db)
     assert ran == ["写", "发送"]
+
+
+@pytest.mark.parametrize("name", ["Bad", "a b", "a:b", "a.b", "1a", "", "site", "file", "menu", "monitor", "approvals", "project"])
+def test_names_that_would_get_mixed_up(site, name):
+    with pytest.raises(KitError):
+        Kit(site, [make(name)])

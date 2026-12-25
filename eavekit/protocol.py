@@ -1,5 +1,6 @@
 """插件协议的版本，和公共位置、事件的名字。全文见接法说明。"""
 
+import re
 from collections.abc import Collection
 
 from .errors import KitError
@@ -35,8 +36,10 @@ def heard(plugins: Collection[Plugin]) -> None:
 
 def check(p: Plugin) -> None:
     """版本对不上、位置或事件的名字写错，装上时就报错。没写版本的是旧插件，不查。"""
-    if f"{p.name}." == SITE:
-        raise KitError("插件不能叫 site，以它开头的名字是留给站点自己的")
+    if p.protocol and not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", p.name):
+        raise KitError(f"插件的名字只能用小写字母、数字和下划线，字母开头，最长 40 个字，现在是 {p.name}")
+    if f"{p.name}." == SITE or p.name in COMMON:
+        raise KitError(f"插件不能叫 {p.name}，以它开头的名字是留给站点或公用的")
     if both := sorted(HOST_ONLY & set(p.provides)):
         raise KitError(f"插件 {p.name} 不能提供 {'、'.join(both)}，这几样只能由站点提供")
     if not p.protocol:
