@@ -2,7 +2,13 @@ from fastapi import HTTPException
 
 
 class KitError(RuntimeError):
-    """插件装得不对，启动时就报，不留到运行中。"""
+    """插件装得不对，启动时就报，不留到运行中。
+
+    plugin 是出在哪个插件身上，站点自己写错的是空的。lacks 是它缺什么：短名、项目名或能力。"""
+
+    def __init__(self, why: str, plugin: str = "", lacks: str = "") -> None:
+        super().__init__(why)
+        self.plugin, self.lacks = plugin, lacks
 
 
 class Refuse(HTTPException):

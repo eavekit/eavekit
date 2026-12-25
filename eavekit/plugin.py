@@ -133,6 +133,9 @@ class Plugin:
     # 请求体特别大的接口：(方法, 地址)，上限由插件自己管
     large_bodies: Sequence[tuple[str, str]] = ()
 
+    # 它起不来就不能让后台照常开门，例如登录。站点允许跳过坏插件时才有区别，它必须依赖的跟着算
+    essential: bool = False
+
     kit: Kit
 
     def setup(self, kit: Kit) -> None:

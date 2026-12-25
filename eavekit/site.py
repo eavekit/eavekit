@@ -31,7 +31,7 @@ from .errors import KitError, Refuse
 from .plugin import Plugin
 
 GROUP = "eavekit.plugins"
-KEYS = {"version", "sha256", "web", "path", "on", "fixed", "settings", "args"}
+KEYS = {"version", "sha256", "web", "path", "on", "fixed", "skip", "force", "settings", "args"}
 OFFICIAL = Path(__file__).with_name("official.toml")
 
 
@@ -46,6 +46,8 @@ class Wanted:
     path: str = ""
     on: bool = True
     fixed: bool = False  # 关了后台就进不来的，插件管理里不让关
+    skip: bool = False  # 它自己说坏了不能跳过，这个站点允许跳过
+    force: str = ""  # 版本对不上也加载："插件版本@框架版本"，两个版本变了就作废
     settings: Mapping[str, Any] = field(default_factory=dict)
     args: Mapping[str, Any] = field(default_factory=dict)
 
@@ -130,6 +132,12 @@ class SiteFile:
     def fixed(self) -> set[str]:
         """不能在后台关掉的，交给 Manager(folder, fixed=here.fixed)。"""
         return {w.name for w in self.wanted if w.on and w.fixed}
+
+    @property
+    def kit(self) -> dict[str, Any]:
+        """建 Kit 时要一起给的：Kit(Site(), here.plugins(), **here.kit)。"""
+        on = [w for w in self.wanted if w.on]
+        return {"replace": dict(self.replace), "skippable": [w.name for w in on if w.skip], "force": {w.name: w.force for w in on if w.force}}
 
     def spare(self) -> dict[str, str]:
         """装在环境里、现在关着的：{名字: 版本}。没有引用过它们的代码，也没建过表。"""
@@ -240,6 +248,8 @@ def read(file: str | Path) -> SiteFile:
             raise KitError(f"插件 {name} 要写 version 或 path，写一个")
         if any(x and not re.fullmatch(r"[0-9a-f]{64}", x) for x in (w.sha256, w.web)):
             raise KitError(f"插件 {name} 的 sha256 或 web 写得不对")
+        if w.force and not re.fullmatch(r"\d+\.\d+\.\d+@\d+\.\d+\.\d+", w.force):
+            raise KitError(f"插件 {name} 的 force 要写成「插件版本@框架版本」，例如 0.2.1@0.1.10")
         wanted.append(w)
     keys = told.get("secrets", {})
     if bare := sorted(k for k, v in keys.items() if not re.fullmatch(r"env:[A-Za-z_][A-Za-z0-9_]*|file:.+", str(v))):

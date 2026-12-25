@@ -3,7 +3,8 @@
 名字、参数和一句话。规矩和道理在[协议](../PROTOCOL.md)，成段的例子在[常用写法](cookbook.md)。
 
 ```python
-from eavekit import CAPABILITIES, PROTOCOL, Command, Host, Kind, Kit, KitError, Migration, Permission, Person, Plugin, Refuse, Setting, Shown, Task, TaskState, on_sqlite, public
+from eavekit import CAPABILITIES, PROTOCOL, VERSION, Broken, Command, Host, Kind, Kit, KitError, Migration, Permission, Person
+from eavekit import Plugin, Refuse, Setting, Shown, Task, TaskState, on_sqlite, public
 from eavekit import check, icon, testing
 ```
 
@@ -20,6 +21,7 @@ from eavekit import check, icon, testing
 | `project` | 自己的仓库，例如 `"eavekit/eavekit-plugin-notes"` |
 | `depends`、`suggests` | 必须一起装的、装了更好的插件，写项目名加版本范围 |
 | `requires` | 必须装着的别的插件，写短名的老办法 |
+| `essential` | 它起不来就不能照常开门，默认不是 |
 | `needs` | 必须有的能力，缺了启动报错 |
 | `uses` | 有就用的能力 |
 | `provides` | 给别人用的能力，在 `setup` 里 `kit.provide()` |
@@ -61,6 +63,8 @@ from eavekit import check, icon, testing
 | `public(why)` | 标明接口公开，放进 `dependencies=[...]` |
 | `KitError` | 装得不对，启动时抛，见[报错对照](troubleshooting.md) |
 | `PROTOCOL` | 框架的协议版本，`(0, 1)` |
+| `VERSION` | 框架自己的版本 |
+| `Broken(plugin, why, because="")` | 没启动的插件：给人看的原因，和是因为哪个插件连带的 |
 | `CAPABILITIES` | 协议里的各种能力，和给人看的说法 |
 | `on_sqlite(engine)` | 用 SQLite 的站点包住 `create_engine(...)`，不然保存点撤不干净 |
 
@@ -106,13 +110,16 @@ from eavekit import check, icon, testing
 
 ## Kit
 
-`Kit(host, plugins, provide=None, replace=None)`，`provide` 是站点自己顶着的能力，`replace` 是用哪个项目顶替插件要的哪个项目。
+`Kit(host, plugins, provide=None, replace=None, tolerate=False, skippable=(), force=None)`，`provide` 是站点自己顶着的能力，`replace` 是用哪个项目顶替插件要的哪个项目，后三个见[跳过坏插件](cookbook.md#坏了的插件跳过)。
 
 **站点用的**
 
 | 名字 | 作用 |
 |---|---|
 | `replace` | 创建时给的替代 |
+| `tolerate` | 坏了的插件跳不跳过 |
+| `broken` | 没启动的插件，`{名字: Broken}`。接的时候、升级时和启动时发现的都在 |
+| `forced` | 正靠强制加载在跑的插件名 |
 | `prepare(start=True, engine=None)` | 建表、补列、做升级步骤 |
 | `plan(start=True)` | `prepare` 会做什么，按先后列出来，只看不改 |
 | `pending()` | 还差哪些升级，只看不改 |

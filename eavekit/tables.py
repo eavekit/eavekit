@@ -3,7 +3,7 @@
 看一眼只查一次库，不是每张表查一次：插件多、数据库在另一台机器上时，启动快慢主要看查了几次。"""
 
 import logging
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -137,39 +137,61 @@ def _alone(engine: Engine) -> Iterator[None]:
         pool.dispose()
 
 
-def upgrade(engine: Engine, plugins: Sequence[Plugin], extra: Collection[MetaData], start: bool) -> None:
+def upgrade(engine: Engine, plugins: Sequence[Plugin], extra: Collection[MetaData], start: bool, failed: Callable[[Plugin, Exception], None] | None = None) -> None:
+    """给了 failed，一个插件的升级没成就告诉它，接着做别的；不给就直接抛错。"""
     _warn_sqlite(engine)
     with _alone(engine):
-        _upgrade(engine, plugins, extra, start)
+        _upgrade(engine, plugins, extra, start, failed)
 
 
-def _upgrade(engine: Engine, plugins: Sequence[Plugin], extra: Collection[MetaData], start: bool) -> None:
+def _upgrade(engine: Engine, plugins: Sequence[Plugin], extra: Collection[MetaData], start: bool, failed: Callable[[Plugin, Exception], None] | None) -> None:
     now = look(engine, plugins, extra)
     for m in (meta, *extra):
         if any(t.name not in now.tables for t in m.tables.values()):
             m.create_all(engine)
+    bad = set[str]()
+
+    @contextmanager
+    def one(p: Plugin) -> Iterator[None]:
+        try:
+            yield
+        except Exception as e:
+            if failed is None:
+                raise
+            bad.add(p.name)
+            failed(p, e)
+
     for p in plugins:
-        if p.metadata is None:
-            continue
-        if is_new(now, p):
-            _install(engine, p, now)
-            continue
-        tables, columns = lacking(now, p.metadata)
-        if tables or columns:  # 只加列也要走一遍：新列用到的枚举类型是这里建的
-            p.metadata.create_all(engine)
-            _add(engine, columns)
+        with one(p):
+            _tables(engine, p, now)
     with Session(engine) as db:
-        for p in plugins:
-            for m in steps(now, p, start)[0]:
-                key = f"{p.name}:{m.key}"
-                try:
-                    m.run(db)
-                    db.execute(insert(done).values(key=key))
-                    db.commit()
-                except Exception:
-                    db.rollback()
-                    raise
-                log.info("迁移 %s 完成", key)
+        for p in (p for p in plugins if p.name not in bad):
+            with one(p):
+                _steps(db, p, now, start)
+
+
+def _tables(engine: Engine, p: Plugin, now: Now) -> None:
+    if p.metadata is None:
+        return
+    if is_new(now, p):
+        return _install(engine, p, now)
+    tables, columns = lacking(now, p.metadata)
+    if tables or columns:  # 只加列也要走一遍：新列用到的枚举类型是这里建的
+        p.metadata.create_all(engine)
+        _add(engine, columns)
+
+
+def _steps(db: Session, p: Plugin, now: Now, start: bool) -> None:
+    for m in steps(now, p, start)[0]:
+        key = f"{p.name}:{m.key}"
+        try:
+            m.run(db)
+            db.execute(insert(done).values(key=key))
+            db.commit()
+        except Exception:
+            db.rollback()
+            raise
+        log.info("迁移 %s 完成", key)
 
 
 def _install(engine: Engine, p: Plugin, now: Now) -> None:

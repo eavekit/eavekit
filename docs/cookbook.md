@@ -452,3 +452,36 @@ kit.slot('site.home').map(({ plugin, value }) => `${plugin}：${value()}`) // ['
 ```
 
 页面和按键的样子仍由站点定，插件只给数据和逻辑。`kit.keys` 和 `kit.moved` 交给站点统一登记，两个插件抢同一个键会报错。搬走的旧地址长期留着，别人收藏的链接才不会断。
+
+## 坏了的插件跳过
+
+平时一个插件坏了，整个站点不启动，测试和开发时就该这样。正式用的站点可以改成跳过它，别的照常：
+
+```python
+class Leaky(Plugin):
+    name, title, protocol = "leaky", "漏水的", "0.1"
+
+    def setup(self, kit):
+        raise RuntimeError("管子裂了")
+
+
+class Dry(Plugin):
+    name, title, protocol = "dry", "干的", "0.1"
+
+
+loose = Kit(Site(), [Leaky(), Dry()], tolerate=True)
+assert [p.name for p in loose.live()] == ["dry"]
+assert loose.broken["leaky"].why == "插件 leaky 接上时出错：RuntimeError"
+```
+
+- 必须要它的一起不启动，`because` 写着是因为谁。它的接口回 503，菜单小数字、任务和能力都没有，数据不动。
+- 原因给人看，只写到出错的类型。完整的报错在日志里，里面可能有路径和密钥。
+- 告警插件会收到，不用另外写。
+- 坏了就不能照常开门的，例如登录，在类里写 `essential = True`，它坏了照样整个不启动。
+
+**挡着东西的插件没了，要更严，不能放行。** 例如审核插件没启动，就都按待审处理；限频没有了，就不收，而不是随便收：
+
+```python
+def may_post(kit) -> bool:
+    return kit.has("safety")
+```

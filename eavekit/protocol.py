@@ -8,6 +8,7 @@ from .errors import KitError
 from .plugin import Plugin
 
 log = logging.getLogger("eavekit")
+VERSION = "0.1.10"  # 框架自己的版本，和 pyproject.toml 一样，测试会核对
 PROTOCOL = (0, 1)  # 0.x 还没稳定，小版本不同就当不兼容；1.0 起大版本变了才不兼容
 SLOTS = frozenset({"approvals.pending", "approvals.mine", "approvals.history", "project.tab", "monitor.queue", "monitor.checks", "menu.badge"})
 EVENTS = frozenset({"file.text", "file.replaced", "file.derived", "file.purged"})
@@ -43,11 +44,13 @@ def heard(plugins: Collection[Plugin]) -> None:
             if owner is None and "." in name and name not in EVENTS | AFTER and not name.startswith(SITE) and head not in COMMON:
                 log.info("插件 %s 要听 %s，但插件 %s 没有装，这件事不会来", p.name, name, head)
             if p.protocol and owner and owner.protocol and name not in EVENTS | AFTER and name not in owner.emits and (owner is not p or owner.emits):
-                raise KitError(f"插件 {p.name} 要听 {name}，但插件 {owner.name} 没有说会发它")
+                raise KitError(f"插件 {p.name} 要听 {name}，但插件 {owner.name} 没有说会发它", p.name)
 
 
-def check(p: Plugin) -> None:
-    """版本对不上、位置或事件的名字写错，装上时就报错。没写版本的是旧插件，不查。"""
+def check(p: Plugin, forced: bool = False) -> bool:
+    """版本对不上、位置或事件的名字写错，装上时就报错。没写版本的是旧插件，不查。
+
+    forced 是站点说了要强制加载：只放过协议版本对不上，返回有没有真的放过。"""
     if p.protocol and not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", p.name):
         raise KitError(f"插件的名字只能用小写字母、数字和下划线，字母开头，最长 40 个字，现在是 {p.name}")
     if f"{p.name}." == SITE or p.name in COMMON:
@@ -55,12 +58,13 @@ def check(p: Plugin) -> None:
     if both := sorted(HOST_ONLY & set(p.provides)):
         raise KitError(f"插件 {p.name} 不能提供 {'、'.join(both)}，这几样只能由站点提供")
     if not p.protocol:
-        return
+        return False
     try:
         major, minor = map(int, p.protocol.split("."))
     except ValueError:
         raise KitError(f"插件 {p.name} 的 protocol 要写成 0.1 这样，现在是 {p.protocol}") from None
-    if major != PROTOCOL[0] or minor > PROTOCOL[1] or major == 0 and minor != PROTOCOL[1]:
+    waived = major != PROTOCOL[0] or minor > PROTOCOL[1] or major == 0 and minor != PROTOCOL[1]
+    if waived and not forced:
         raise KitError(f"插件 {p.name} 要插件协议 {p.protocol}，框架现在是 {PROTOCOL[0]}.{PROTOCOL[1]}")
     for kind, used, known in (("位置", p.slots, SLOTS), ("事件", p.on, EVENTS), ("提交后的事件", p.after, AFTER)):
         if wrong := [n for n in used if n not in known and not n.startswith(SITE) and (used is p.slots or "." not in n or n.split(".")[0] in COMMON)]:
@@ -69,3 +73,4 @@ def check(p: Plugin) -> None:
         raise KitError(f"插件 {p.name} 只能发自己名下的事件，{'、'.join(wrong)} 要以 {p.name}. 开头")
     if wrong := [s.key for s in p.settings if not isinstance(s.default, bool | int | float | str)]:
         raise KitError(f"插件 {p.name} 的设置 {'、'.join(wrong)} 没有写默认值，或类型不对")
+    return waived

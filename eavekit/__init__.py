@@ -6,10 +6,12 @@
 from .errors import KitError, Refuse
 from .host import Host, Person
 from .jobs import TaskState
-from .kit import Kit, public
+from .kit import Broken, Kit, public
 from .plugin import Command, Kind, Migration, Permission, Plugin, Setting, Shown, Task
-from .protocol import CAPABILITIES, PROTOCOL
+from .protocol import CAPABILITIES, PROTOCOL, VERSION
 from .tables import on_sqlite
 
-__all__ = ["CAPABILITIES", "PROTOCOL", "Command", "Host", "Kind", "Kit", "KitError", "Migration", "Permission", "Person", "Plugin", "Refuse", "Setting", "Shown",
-           "Task", "TaskState", "on_sqlite", "public"]
+__all__ = [
+    "CAPABILITIES", "PROTOCOL", "VERSION", "Broken", "Command", "Host", "Kind", "Kit", "KitError", "Migration", "Permission", "Person", "Plugin",
+    "Refuse", "Setting", "Shown", "Task", "TaskState", "on_sqlite", "public",
+]

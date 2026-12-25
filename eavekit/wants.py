@@ -1,7 +1,7 @@
 """插件依赖别的插件：写完整的项目名加版本范围，例如 "eavekit/eavekit-plugin-mail >=0.2,<0.3"。"""
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 
 from .errors import KitError
@@ -46,19 +46,21 @@ def of(p: Plugin, what: str) -> list[Want]:
     try:
         return [parse(x) for x in getattr(p, what)]
     except ValueError as e:
-        raise KitError(f"插件 {p.name} 的 {what} 不对：{e}") from None
+        raise KitError(f"插件 {p.name} 的 {what} 不对：{e}", p.name) from None
 
 
-def check(plugins: Iterable[Plugin], replace: Mapping[str, str]) -> dict[str, list[str]]:
-    """核对装着的对不对得上，返回 {插件名: 它依赖的插件名}。replace 是站点指定的替代：{项目名: 另一个项目名，或 "site"}。"""
+def check(plugins: Iterable[Plugin], replace: Mapping[str, str], forced: Collection[str] = (), waived: set[str] | None = None) -> dict[str, list[str]]:
+    """核对装着的对不对得上，返回 {插件名: 它依赖的插件名}。forced 里的放过版本范围，真放过了就记进 waived。
+
+    replace 是站点指定的替代：{项目名: 另一个项目名，或 "site"}。"""
     plugins = list(plugins)
     by: dict[str, Plugin] = {}
     for p in plugins:
         if p.project:
             if not PROJECT.fullmatch(p.project):
-                raise KitError(f"插件 {p.name} 的 project 要写成「组织/仓库」，现在是 {p.project}")
+                raise KitError(f"插件 {p.name} 的 project 要写成「组织/仓库」，现在是 {p.project}", p.name)
             if (other := by.setdefault(p.project, p)) is not p:
-                raise KitError(f"插件 {other.name} 和 {p.name} 写着同一个 project")
+                raise KitError(f"插件 {other.name} 和 {p.name} 写着同一个 project", p.name)
     out: dict[str, list[str]] = {}
     for p in plugins:
         of(p, "suggests")
@@ -68,8 +70,11 @@ def check(plugins: Iterable[Plugin], replace: Mapping[str, str]) -> dict[str, li
             if instead == SITE:
                 continue
             if instead not in by:
-                raise KitError(f"插件 {p.name} 依赖 {Want(instead, want.rules if instead == want.project else ())}，但没有装。装上它，或者在站点里写明用什么替代")
+                raise KitError(f"插件 {p.name} 依赖 {Want(instead, want.rules if instead == want.project else ())}，但没有装。装上它，或者在站点里写明用什么替代", p.name, instead)
             if instead == want.project and not want.allows(by[instead].version):
-                raise KitError(f"插件 {p.name} 要 {want}，装着的是 {by[instead].version}")
+                if p.name not in forced:
+                    raise KitError(f"插件 {p.name} 要 {want}，装着的是 {by[instead].version}", p.name)
+                if waived is not None:
+                    waived.add(p.name)
             out[p.name].append(by[instead].name)
     return out

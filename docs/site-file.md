@@ -36,6 +36,8 @@ mail_password = "file:/run/secrets/mail"
 | `on` | 写到的就是要，写 `false` 才不要。不要的不引用它的代码、不建表、不跑任务 |
 | `fixed` | 写 `true` 的不能在后台关掉，例如登录 |
 | `settings` | 这个站点的默认值。后台里改过的优先 |
+| `skip` | 插件自己说坏了不能跳过，这个站点允许跳过。登录和安全防护不能写 |
+| `force` | 版本对不上也加载，写 `"插件版本@框架版本"`，例如 `"0.2.1@0.1.10"`。两个版本有一个变了就作废 |
 | `args` | 创建插件时要传的，大多数插件不用。值写成 `"secret:名字"` 的，换成 `[secrets]` 里那一个 |
 
 写错的键、没有的设置、装着的版本不对，启动时都会报错，并说是哪一个。密钥直接写在里面的，读的时候就拦下。
@@ -89,7 +91,7 @@ key = here.secret("vault_key")    # 用的时候再读，不要存到别处
 
 要自己创建插件的，例如要传一个函数，或者每台机器开的不一样、升级数据库时却要全部的，用 `here.kinds()` 拿到类：`{名字: 类}`，关着的也在内。
 
-用插件管理的，写 `Manager(folder, fixed=here.fixed)`。写了 `[replace]` 的，建 `Kit` 时加上 `replace=here.replace`。
+用插件管理的，写 `Manager(folder, fixed=here.fixed)`。写了 `[replace]`、`skip` 或 `force` 的，建 `Kit` 时加上 `**here.kit`。
 
 ## 装和核对
 
