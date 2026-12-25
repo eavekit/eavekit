@@ -182,6 +182,8 @@ export const createDrinks = ({ api }) => ({
 })
 ```
 
+除了单独一页，还能在侧边栏、首页、弹窗、顶栏这些地方放一块，见[让一块能放在几个地方](cookbook.md#前端让一块能放在几个地方)。
+
 ## 交房之前
 
 1. [说明](plugin-readme.md)写好，图标照[画法](icons.md)来一个。

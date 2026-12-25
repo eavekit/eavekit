@@ -453,6 +453,43 @@ kit.slot('site.home').map(({ plugin, value }) => `${plugin}：${value()}`) // ['
 
 页面和按键的样子仍由站点定，插件只给数据和逻辑。`kit.keys` 和 `kit.moved` 交给站点统一登记，两个插件抢同一个键会报错。搬走的旧地址长期留着，别人收藏的链接才不会断。
 
+## 前端：让一块能放在几个地方
+
+插件写清试过哪些位置、建议放哪；站点说自己有哪些位置、站长挪过什么。没有的位置自动退到下一个。
+
+```js
+import { createKit, definePlugin } from 'eavekit-web'
+
+const Few = {} // 你的组件，会收到 place，知道自己在哪
+const shelf = definePlugin({
+  name: 'shelf',
+  protocol: '0.1',
+  blocks: [{ id: 'few', title: '在读的', component: Few, fits: ['home', 'side', 'page'], at: ['home'] }]
+})
+
+const kit = createKit({ host: {}, plugins: [shelf] })
+const where = now => kit.arrange(now)[0].places[0]
+
+where({ places: ['home', 'side'] }) // 'home'，照作者建议
+where({ places: ['side'] }) // 'side'，这个站点没有首页
+where({ places: ['home', 'side'], moves: { 'shelf.few': { at: 'side' } } }) // 'side'，站长挪的
+where({ places: ['home', 'top'], moves: { 'shelf.few': { at: 'top', force: true } } }) // 'top'，强制的，forced 是真
+```
+
+站点把 `moves` 存起来，每块写 `at`、`force`、`order`、`off`，用不到的不写。画的时候每个位置挑出 `places` 里有它的，包上 `Block`：
+
+```vue
+<script setup>
+import { Block } from 'eavekit-web/block.js'
+</script>
+
+<template>
+  <Block v-for="x in here" :key="x.block.key" :block="x.block" place="side" @failed="note" />
+</template>
+```
+
+`failed` 带着 `{ key, place, error }`。这一块是强制放的，就把 `块@位置` 加进 `broken` 再算一遍，它自己退回原处。
+
 ## 坏了的插件跳过
 
 平时一个插件坏了，整个站点不启动，测试和开发时就该这样。正式用的站点可以改成跳过它，别的照常：

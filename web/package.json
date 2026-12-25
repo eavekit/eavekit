@@ -4,8 +4,8 @@
   "description": "屋檐的前端一半：核对插件，把菜单合起来",
   "private": true,
   "type": "module",
-  "exports": "./index.js",
-  "files": ["index.js"],
+  "exports": { ".": "./index.js", "./block.js": "./block.js" },
+  "files": ["index.js", "block.js"],
   "peerDependencies": { "vue": "^3.5.0" },
   "scripts": { "test": "node --test" }
 }
