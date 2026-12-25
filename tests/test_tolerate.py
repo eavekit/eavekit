@@ -247,6 +247,12 @@ def test_import_errors_can_be_skipped(host, tmp_path):
         file.write_text(f'[plugins.fine_a]\npath = "fine_a"\n[plugins.{n}]\npath = "{n}"\n')
         with pytest.raises(KitError, match=f"{n} 引用时出错"):
             Kit(host, site.read(file).plugins(tolerate=True), tolerate=True)
+    write(tmp_path, "heir_a", "from eavekit import NoSuchThing\nclass Base(Plugin):\n    provides = (\"login\",)")
+    mod = tmp_path / "heir_a/heir_a_mod.py"
+    mod.write_text(mod.read_text().replace("class P(Plugin)", "class P(Base)"))  # 能力写在父类里，光看这一个类看不全
+    file.write_text('[plugins.fine_a]\npath = "fine_a"\n[plugins.heir_a]\npath = "heir_a"\n')
+    with pytest.raises(KitError, match="heir_a 引用时出错"):
+        Kit(host, site.read(file).plugins(tolerate=True), tolerate=True)
     file.write_text('[plugins.fine_a]\npath = "fine_a"\n[plugins.gone_a]\nversion = "1.0.0"\n')
     with pytest.raises(KitError, match="gone_a 和配置文件写的对不上：gone_a 要 1.0.0，没有装"):
         Kit(host, site.read(file).plugins(tolerate=True), tolerate=True)
@@ -291,3 +297,12 @@ def test_plugin_naming_someone_else_does_not_hide_the_error(host):
         raise KitError("怪它", "没装的")
 
     assert "怪它" in Kit(host, [make("a", setup=setup), make("x")], tolerate=True).broken["a"].why
+
+
+def test_sealed_columns_are_listed_and_checked(host):
+    meta, _ = table("s", Column("secret", Integer))
+    kit = Kit(host, [make("s", metadata=meta, sealed=(("s_items", "secret", "s.secret"),)), make("x")])
+    assert kit.sealed == [("s_items", "secret", "s.secret")]
+    for wrong in (("s_items", "nope", "x"), ("nope", "secret", "x")):
+        with pytest.raises(KitError, match="它没有这一列"):
+            Kit(host, [make("s", metadata=meta, sealed=(wrong,))])

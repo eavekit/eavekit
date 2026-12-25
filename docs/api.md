@@ -21,6 +21,7 @@ from eavekit import check, icon, testing
 | `project` | 自己的仓库，例如 `"eavekit/eavekit-plugin-notes"` |
 | `depends`、`suggests` | 必须一起装的、装了更好的插件，写项目名加版本范围 |
 | `requires` | 必须装着的别的插件，写短名的老办法 |
+| `sealed` | 用 `vault` 封着的列，`(表, 列, 用途)` |
 | `essential` | 它起不来就不能照常开门，默认不是 |
 | `needs` | 必须有的能力，缺了启动报错 |
 | `uses` | 有就用的能力 |
@@ -119,6 +120,7 @@ from eavekit import check, icon, testing
 | `replace` | 创建时给的替代 |
 | `tolerate` | 坏了的插件跳不跳过 |
 | `broken` | 没启动的插件，`{名字: Broken}`。接的时候、升级时和启动时发现的都在 |
+| `sealed` | 各插件封着的列，`[(表, 列, 用途)]` |
 | `forced` | 正靠强制加载在跑的插件名 |
 | `prepare(start=True, engine=None)` | 建表、补列、做升级步骤 |
 | `plan(start=True)` | `prepare` 会做什么，按先后列出来，只看不改 |

@@ -285,6 +285,9 @@ class Kit:
                     other = seen.setdefault(f"{kind} {key}", p.name)
                     if other != p.name:
                         raise KitError(f"插件 {other} 和 {p.name} 都声明了{kind} {key}", clash=True)
+                for table, column, _ in p.sealed:
+                    if p.metadata is None or table not in p.metadata.tables or column not in p.metadata.tables[table].c:
+                        raise KitError(f"插件 {p.name} 的 sealed 写了 {table}.{column}，它没有这一列")
                 if len({x.name for x in p.tasks}) != len(p.tasks):
                     raise KitError(f"插件 {p.name} 有两个定时任务重名")
                 if bad := [x.at for x in p.tasks if x.at and not _CLOCK.fullmatch(x.at)]:
@@ -348,6 +351,11 @@ class Kit:
     def _extra(self) -> list[MetaData]:
         """有写了固定钟点的任务，才要记它做到哪天的表。"""
         return [tables.clock_meta] if any(t.at for p in self.plugins for t in p.tasks) else []
+
+    @property
+    def sealed(self) -> list[tuple[str, str, str]]:
+        """插件用 vault 封着的列：(表, 列, 用途)，没接上的插件也在内。"""
+        return [x for p in self._every for x in p.sealed]
 
     @property
     def polls(self) -> list[str]:

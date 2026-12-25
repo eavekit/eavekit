@@ -35,11 +35,24 @@ def constants(code: str, kind: str) -> dict[str, Any]:
     raise ValueError(f"没有找到类 {kind}，它要直接写在包的 __init__.py 里")
 
 
+def _plain(code: str, kind: str) -> bool:
+    """直接从 Plugin 来的，写着的就是全部。"""
+    try:
+        nodes = ast.parse(code).body
+    except SyntaxError:
+        return False
+    for node in nodes:
+        if isinstance(node, ast.ClassDef) and node.name == kind:
+            return all((b.id if isinstance(b, ast.Name) else b.attr if isinstance(b, ast.Attribute) else "") == "Plugin" for b in node.bases)
+    return False
+
+
 def of(where: str) -> dict[str, Any]:
-    """「模块:类」写着的。只找文件，不引用。读不出来是空的。"""
+    """「模块:类」写着的。只找文件，不引用。读不出来，或者还从别的类继承、可能没写全的，是空的。"""
     module, _, kind = where.partition(":")
     try:
         spec = util.find_spec(module)
-        return constants(Path(spec.origin).read_text("utf-8"), kind) if spec and spec.origin else {}
+        code = Path(spec.origin).read_text("utf-8") if spec and spec.origin else ""
+        return constants(code, kind) if _plain(code, kind) else {}
     except (ValueError, ImportError, OSError):
         return {}
