@@ -219,7 +219,7 @@ class Drive(Plugin):
 | `mail` | `on`、`later(db, 键, 地址, 标题, 正文, *, minutes=0, stop="")`、`cancel(db, 键)` | 往一个邮箱地址寄信，给没有账号的访客用。`later` 写进调用方的事务，过几分钟寄，同一个键已经在排的不再排；`stop` 是退订地址；`cancel` 撤掉还没寄的，返回来没来得及。`on` 说填没填好发信的设置。给站内的人用 `notify` |
 | `safety` | `limiter(几次, 几秒)`、`banned(db, 谁)`、`strike(db, 谁, 原因, limit=3)`、`ban(db, 谁, 原因, 操作的人)` | 限频和封禁。`limiter` 给出的 `hit(谁)` 超了返回假；`strike` 记一次可疑，一小时内到 `limit` 次就封。「谁」是 `vault.tag("ip", host.client_ip(request))` 算的指纹，不存地址 |
 | `content` | `on`、`all(db, 文件夹)`、`read(db, 位置)`、`write(db, 文件, 改之前的版本, 说明, 哪篇="")` | 一批用文件存的内容，例如网站的文章。`read` 没有时是空，`write` 的版本对不上抛 409 的 `Refuse`，一个都不写。可以没有的：`listing(db, 文件夹)` 给 `{位置: {size, version, waiting}}`，不读内容，有它的，`write` 里内容给 `None` 就是删掉；`timed` 为真的，`write` 认得 `at`，毫秒，到时候才写。用的一方先看有没有，没有就少做这件事 |
-| `github` | `repo`、`branch`、`api`、`token()`、`call(方法, 路径, body=None)` | 读写站点填好的那个仓库，别的插件不用再填一遍钥匙。能用 `call` 就不要拿 `token()`：**它给出的令牌能写整个仓库**，只能现取现用，不存、不进日志和报错、不传到网页，也不交给别的程序。要用的写进 `needs` 或 `uses`，说明里写清拿来做什么 |
+| `github` | `repo`、`branch`、`api`、`token()`、`call(方法, 路径, body=None)` | 读站点填好的那个仓库，别的插件不用再填一遍钥匙。`token()` 给只读的令牌，能用 `call` 就不要拿它；只能现取现用，不存、不进日志和报错、不传到网页。要用的写进 `needs` 或 `uses`，说明里写清拿来做什么。要往仓库里写，用 `content` |
 | `notify` | `send(...)`、`withdraw(...)` | 见下。没装时给一个什么也不做、返回 0 的，用的一方不用先判断 |
 | `approval` | `rule`、`needed`、`approvers`、`ask`、`waiting`、`withdraw` | 见下 |
 | `files` | `save`、`open`、`copy`、`can_see(db, user, 编号)` | 能不能看以它为准，引用的一方不能把别人看不到的借出去 |
