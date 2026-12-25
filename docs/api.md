@@ -192,6 +192,21 @@ from eavekit import check, icon, testing
 | `clean(text)` | 过滤一段 SVG，不合要求的返回空 |
 | `look(text)` | 同上，还说哪里不合要求 |
 
+## words
+
+`from eavekit.words import content, match, pinyin, terms`。认字用的函数，没有状态，自己的列表要能按拼音找时用。拼音要另外装：`pip install 'eavekit[words]'`，没装也能用，只是打拼音找不到。
+
+| 名字 | 做什么 |
+|---|---|
+| `terms.index_text(*文字)`、`terms.query_terms(文字)` | 切成词，汉字按单字和相邻两字切。前一个存进库，后一个给要同时命中的词 |
+| `match.match_ids(db, stmt, q)` | 条数不多的表：`stmt` 选出编号和文字，返回按匹配程度排好的编号 |
+| `match.rank(items, q, keys_of)`、`match.score(q, keys)` | 手里已经有对象时打分、排序，`match.keys(*文字)` 预先编好 |
+| `match.encode(名字)`、`match.sounds_like(db, 列, 词, gaps=False)` | 条数多的表：前一个的结果存成一列，后一个是在那一列上的查询条件。`gaps` 能跳字 |
+| `match.pattern(词)` | 同上，只给条件里的正则。**只能交给 PostgreSQL**，在 Python 里比用 `match.sounds` |
+| `match.plain(文字)` | 全角变半角，大写变小写 |
+| `content.content_terms(正文)`、`content.content_query(词)` | 长正文的拼音，和 `terms` 的词存在一起 |
+| `pinyin.person_keys(*名字)` | 人名的各种读法，认得多音的姓 |
+
 ## 前端 eavekit-web
 
 | 名字 | 作用 |

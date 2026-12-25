@@ -1,20 +1,21 @@
 [project]
 name = "eavekit"
-version = "0.1.15+eave"  # 带“+”的版本号公开的包仓库不收，装的时候不会被同名的包顶替
+version = "0.1.16+eave"  # 带“+”的版本号公开的包仓库不收，装的时候不会被同名的包顶替
 readme = "README.md"
 description = "屋檐：让不同的网站后台共用同一批功能插件的薄框架"
 requires-python = ">=3.12"
 dependencies = ["fastapi>=0.115", "sqlalchemy>=2.0"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "httpx>=0.27", "uvicorn>=0.30", "psycopg[binary]>=3.2", "ruff>=0.8"]
+words = ["pypinyin>=0.51"]  # 拼音，见 eavekit/words
+dev = ["pytest>=8", "httpx>=0.27", "uvicorn>=0.30", "psycopg[binary]>=3.2", "ruff>=0.8", "pypinyin>=0.51"]
 
 [build-system]
 requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["eavekit"]
+packages = ["eavekit", "eavekit.words"]
 
 [tool.setuptools.package-data]
 eavekit = ["official.toml"]

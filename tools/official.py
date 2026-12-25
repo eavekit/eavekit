@@ -53,7 +53,8 @@ for name in ("few", "all"):
 
 def sums(name: str, version: str) -> dict[str, str]:
     for wait in (1, 3, 5, 0):  # 网络不稳时再试
-        got = subprocess.run(["gh", "release", "download", f"v{version}", "-R", f"eavekit/eavekit-plugin-{name}", "-p", "SHA256SUMS", "-O", "-"], capture_output=True, text=True)
+        ask = ["timeout", "60", "gh", "release", "download", f"v{version}", "-R", f"eavekit/eavekit-plugin-{name}", "-p", "SHA256SUMS", "-O", "-"]
+        got = subprocess.run(ask, capture_output=True, text=True)
         if got.returncode == 0:
             return {file: sha for sha, file in (line.split() for line in got.stdout.splitlines())}
         time.sleep(wait)
