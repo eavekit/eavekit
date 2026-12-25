@@ -77,15 +77,21 @@ web = "a06bc2e159e82e5fd5ef75eacf127d31951beec558b53d7bd44b10c1de27efca"
 on = false
 
 [plugins.search]  # 检索：一个框找遍全站，只给看得到的
-version = "0.2.0"
-sha256 = "bf30a227cf9bfe78b21f04e5a9ee7ba32df8e5811c8d36151cef227a011e7b94"
-web = "4519acaa8e125f537944ec2a3a8cd1d36f53b47226a6abd696593450df895445"
+version = "0.2.1"
+sha256 = "70067eac63ff8c734628c9c9cbf5012008f34cd8c2562511f10e021aed9f68f0"
+web = "3c9b7459ddcd8b520b8b168325394eda77608623b5db008be38a98e4fd7bc9ea"
 on = false
 
 [plugins.drive]  # 网盘：文件夹、历史版本、回收站、预览
-version = "0.1.2"
-sha256 = "99edf095e40c9fdd68330b7eb0729b29aa17aa3bd3904d9497b52189c0e5b72e"
-web = "465af2c5dbfc090c0c8e8118188d0f0428cd65de47d2d485d050a152da85ccc9"
+version = "0.1.3"
+sha256 = "38ae4712068ed6bddb38cdc03ec63af2a8d1abb981a9a074231bbe785adb6055"
+web = "e619b17e38b3acb536a25bfd1adeadd2a50595bf3d62ce0adc61ffc559b84ea6"
+on = false
+
+[plugins.photos]  # 照片识别：网盘里的照片按人、事件、地点归好
+version = "0.2.0"
+sha256 = "3c0502e4398ea83c2a134896d68a976774e82b7de0550578936c538f2f77ea7a"
+web = "cef2fd9cac18479119738e41c23fe539e4fb1fa0bfeaed057f489585b1ecebab"
 on = false
 
 [plugins.transfer]  # 快传：同一个网里的设备传文件
