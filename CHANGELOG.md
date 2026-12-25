@@ -15,3 +15,5 @@
 框架 0.1.1：站点能先替插件提供能力；提交后的事同样的只做一次，换了线程也知道是谁引起的，关闭时先做完再停插件；`step_up`、`people`、`machine`、`storage` 不许插件提供；插件不能叫 `site`；没人提供的 `uses` 记日志；加图标的过滤；加 `kit.ask`，问一遍并说明谁出错了；`monitor.checks` 定为公用位置；`vault` 写清三个函数。
 
 框架 0.1.2：`tasks`、`slots`、`on`、`after` 可以写成属性，框架不再改插件自己的声明；`Task` 加 `last`；`Host` 加 `person`、`acting`、`page`、`api`，都是站点用到了才要写。
+
+框架 0.1.3：插件用 `emits` 说明自己会发的事件，别的插件能听，听错名字时报错；加公用位置 `menu.badge`。协议写清 `mail`、`safety`、`content` 三种能力。

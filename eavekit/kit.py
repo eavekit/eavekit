@@ -208,6 +208,7 @@ class Kit:
             protocol.check(p)
             if nobody := [n for n in p.uses if n not in here and n not in given]:
                 log.info("插件 %s 有就用的 %s 没有人提供，对应的功能不会有", p.name, "、".join(nobody))
+        protocol.heard(self.plugins)
         if old := [p.name for p in self.plugins if not p.protocol]:
             log.warning("插件 %s 没写协议版本，按旧写法对待", "、".join(old))
         self.host.declared = {x.key: x for x in self.settings}
@@ -322,7 +323,7 @@ class Kit:
 
     def emit(self, event: str, *args: Any) -> None:
         """告诉别的插件发生了什么，例如文件的正文变了。按安装顺序调用，出错直接抛给调用方。"""
-        protocol.known("事件", protocol.EVENTS, event)
+        protocol.known("事件", protocol.EVENTS, event, self.plugins)
         for p in self.plugins:
             if fn := _heard(p, "on", event):
                 fn(*args)
@@ -334,7 +335,7 @@ class Kit:
         默认另找时间做，不拖慢这次回应。wait=True 在提交那一刻做完再往下走，用于「说撤下了就要真的撤下」。
         同一次提交里，同样的事件和参数只做一次。
         进程中途退出，没做的就丢了。不能丢的，在自己的表里记下还没做，由定时任务补。"""
-        protocol.known("提交后的事件", protocol.AFTER, event, [p.name for p in self.plugins])
+        protocol.known("提交后的事件", protocol.AFTER, event, self.plugins)
         if bad := [a for a in args if a is not None and not isinstance(a, bool | int | float | str)]:
             raise TypeError(f"提交后的事件只能带数字、文字、布尔和空，不能带 {type(bad[0]).__name__}，传它的编号")
 

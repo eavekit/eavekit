@@ -240,8 +240,29 @@ def test_after_names_and_arguments(site, heard):
             kit.after(db, "nobody.did")
         with pytest.raises(TypeError, match="编号"):
             kit.after(db, "ear.heard", rows)
-    with pytest.raises(KitError, match="不认识的提交后的事件"):
-        Kit(site, [make("a", after={"other.thing": lambda db: None})])
+    for wrong in ("thing", "file.gone", "approvals.mine"):
+        with pytest.raises(KitError, match="不认识的提交后的事件"):
+            Kit(site, [make("a", after={wrong: lambda db: None})])
+
+
+def test_plugins_hear_each_other_by_declared_names(site):
+    got = []
+    talker = make("post", emits=("post.back", "post.done"))
+    ear = make("draft", on={"post.back": lambda db, x: got.append(x)}, after={"post.done": lambda db: got.append("done")})
+    kit = Kit(site, [ear, talker])
+    with site.session() as db:
+        kit.emit("post.back", db, 1)
+        kit.after(db, "post.done", wait=True)
+        db.commit()
+        for call in (lambda: kit.emit("post.bakc", db), lambda: kit.after(db, "post.bakc")):
+            with pytest.raises(KitError, match="不认识"):
+                call()
+    assert got == [1, "done"]
+    Kit(site, [ear])  # 对方没装，听不到，不算错
+    with pytest.raises(KitError, match="没有说会发"):
+        Kit(site, [make("draft", on={"post.bakc": print}), talker])
+    with pytest.raises(KitError, match="只能发自己名下"):
+        Kit(site, [make("a", emits=("b.done",))])
 
 
 # ---------------------------------------------------------------- 业务上做不成

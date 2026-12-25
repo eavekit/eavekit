@@ -77,6 +77,8 @@ class Plugin:
     on: Mapping[str, Callable[..., Any] | str] = {}
     # 别的插件那边提交成功以后跟着做：事件名 → 函数。函数收到新开的会话和参数，自己提交，出错只记日志
     after: Mapping[str, Callable[..., Any] | str] = {}
+    # 自己会发的事件，写成「插件名.动作」。两种都写在这里，别的插件听错名字时能查出来
+    emits: Sequence[str] = ()
     # 隔几秒就来一次或挂很久的接口：成功的可以抽样或不记，出错的站点必须记。写完整地址，不能带路径参数
     polls: Sequence[str] = ()
     # 请求体特别大的接口：(方法, 地址)，上限由插件自己管

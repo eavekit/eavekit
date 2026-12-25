@@ -6,17 +6,31 @@ from .errors import KitError
 from .plugin import Plugin
 
 PROTOCOL = (0, 1)  # 0.x 还没稳定，小版本不同就当不兼容；1.0 起大版本变了才不兼容
-SLOTS = frozenset({"approvals.pending", "approvals.mine", "approvals.history", "project.tab", "monitor.queue", "monitor.checks"})
+SLOTS = frozenset({"approvals.pending", "approvals.mine", "approvals.history", "project.tab", "monitor.queue", "monitor.checks", "menu.badge"})
 EVENTS = frozenset({"file.text", "file.replaced", "file.derived", "file.purged"})
 AFTER: frozenset[str] = frozenset()  # 提交以后才发的事件，还没有公用的
 HOST_ONLY = frozenset({"machine", "step_up", "people", "storage"})  # 直接用 host 上的函数，插件还不能替站点提供
+COMMON = frozenset(n.split(".")[0] for n in SLOTS | EVENTS | AFTER)  # 公用的名字开头，写错了要报错
 SITE = "site."  # 只在一个站点里用的位置和事件以它开头，不核对
 
 
-def known(kind: str, names: frozenset[str], name: str, own: Collection[str] = ()) -> None:
+def known(kind: str, names: frozenset[str], name: str, own: Collection[Plugin] = ()) -> None:
     """取位置、发事件的一方把名字写错也要报错，不然登记的人都收不到，又没有提示。own 是装着的插件，它们能用「插件名.动作」。"""
-    if name not in names and not name.startswith(SITE) and name.split(".")[0] not in own:
+    if name in names or name.startswith(SITE):
+        return
+    owner = next((p for p in own if name.startswith(f"{p.name}.")), None)
+    if owner is None or owner.emits and name not in owner.emits:
         raise KitError(f"不认识的{kind} {name}")
+
+
+def heard(plugins: Collection[Plugin]) -> None:
+    """听别的插件发的事件，名字要对得上它说会发的。那个插件没装就不查，它不发，也就不会听到。"""
+    by = {p.name: p for p in plugins}
+    for p in plugins:
+        for name in (*p.on, *p.after):
+            owner = by.get(name.split(".")[0])
+            if p.protocol and owner and owner.protocol and name not in EVENTS | AFTER and name not in owner.emits and (owner is not p or owner.emits):
+                raise KitError(f"插件 {p.name} 要听 {name}，但插件 {owner.name} 没有说会发它")
 
 
 def check(p: Plugin) -> None:
@@ -34,8 +48,9 @@ def check(p: Plugin) -> None:
     if major != PROTOCOL[0] or minor > PROTOCOL[1] or major == 0 and minor != PROTOCOL[1]:
         raise KitError(f"插件 {p.name} 要插件协议 {p.protocol}，框架现在是 {PROTOCOL[0]}.{PROTOCOL[1]}")
     for kind, used, known in (("位置", p.slots, SLOTS), ("事件", p.on, EVENTS), ("提交后的事件", p.after, AFTER)):
-        own = (SITE, f"{p.name}.") if used is p.after else (SITE,)
-        if wrong := [n for n in used if n not in known and not n.startswith(own)]:
+        if wrong := [n for n in used if n not in known and not n.startswith(SITE) and (used is p.slots or "." not in n or n.split(".")[0] in COMMON)]:
             raise KitError(f"插件 {p.name} 用了不认识的{kind} {'、'.join(wrong)}")
+    if wrong := [n for n in p.emits if not n.startswith(f"{p.name}.")]:
+        raise KitError(f"插件 {p.name} 只能发自己名下的事件，{'、'.join(wrong)} 要以 {p.name}. 开头")
     if wrong := [s.key for s in p.settings if not isinstance(s.default, bool | int | float | str)]:
         raise KitError(f"插件 {p.name} 的设置 {'、'.join(wrong)} 没有写默认值，或类型不对")
