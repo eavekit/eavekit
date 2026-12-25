@@ -77,9 +77,9 @@ web = "a06bc2e159e82e5fd5ef75eacf127d31951beec558b53d7bd44b10c1de27efca"
 on = false
 
 [plugins.search]  # 检索：一个框找遍全站，只给看得到的
-version = "0.1.0"
-sha256 = "df9f51aad247ea7150373d11f37153eb30febe4cc72412984737d8abe80191b0"
-web = "ae7c176ffec237c9173d157cbe547dd414cea8a4a3c8a26ba154ba903449f12a"
+version = "0.1.1"
+sha256 = "55fa94639e5586d289e7b31cf4b92336863a78daaba6f76dbf5351cf42a25c30"
+web = "bf8cc94252467925c3a14983ba9b140431d95290a5c5ee34c3498e731539f0d2"
 on = false
 
 [plugins.transfer]  # 快传：同一个网里的设备传文件
