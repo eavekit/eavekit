@@ -306,3 +306,15 @@ def test_sealed_columns_are_listed_and_checked(host):
     for wrong in (("s_items", "nope", "x"), ("nope", "secret", "x")):
         with pytest.raises(KitError, match="它没有这一列"):
             Kit(host, [make("s", metadata=meta, sealed=(wrong,))])
+
+
+def test_start_errors_are_not_quoted(tmp_path):
+    """站长看得到原因，插件启动时抛的话可能带着连接地址，只写类型。"""
+    def start():
+        raise KitError("连不上 postgresql://u:密码@h/x")
+
+    kit = Kit(testing.Site(tmp_path, {"people"}), [make("a", start=lambda self: start())], tolerate=True)
+    kit.router()
+    kit.start()
+    assert kit.broken["a"].why == "插件 a 启动时出错：KitError"
+    kit.stop()

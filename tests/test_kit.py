@@ -5,6 +5,10 @@ import threading
 
 import pytest
 from fastapi import APIRouter, Depends, FastAPI, HTTPException
+from fastapi.dependencies.utils import get_dependant
+from fastapi.responses import PlainTextResponse
+from fastapi.routing import APIRoute
+from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine, inspect, text
 from sqlalchemy.engine import make_url
@@ -12,9 +16,12 @@ from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from eavekit import Host, Kit, KitError, Migration, Permission, Plugin, Setting, Task, public
+from eavekit import Host, Kit, KitError, Migration, Permission, Plugin, Setting, Task, merge, public
 
 PG = os.environ.get("EAVEKIT_TEST_DB")
+_probe = APIRouter()
+_probe.include_router(APIRouter())
+NESTED = bool(_probe.routes)  # 这一版 FastAPI 合并时不摊开，只记着原来那个
 
 
 class Site(Host):
@@ -114,6 +121,173 @@ def test_unmarked_public_route_is_refused():
     app = FastAPI()
     app.include_router(router)
     assert TestClient(app).get("/p/open").json() == 1
+
+
+def test_routes_added_after_merge_are_refused(tmp_path):
+    """新的 FastAPI 合并以后还跟着原来的 APIRouter 变，后加的不登录就打得开，也没人核对过。"""
+    (tmp_path / "index.html").write_text("漏了")
+
+    class Late(Plugin):
+        name = "late"
+
+        def __init__(self, add):
+            self.add = add
+
+        def routers(self):
+            self.r, self.inner = APIRouter(prefix="/late"), APIRouter()
+            self.r.get("/a", dependencies=[public("公开")])(lambda: 1)
+            self.inner.get("/b", dependencies=[public("公开")])(lambda: 1)
+            self.r.include_router(self.inner)
+            return [self.r]
+
+        def start(self):
+            self.add(self)
+
+    ways = [
+        lambda p: p.r.get("/new")(lambda: "漏了"),
+        lambda p: p.r.get("/new", dependencies=[public("标了也不行")])(lambda: "漏了"),
+        lambda p: p.r.mount("/new", StaticFiles(directory=tmp_path, html=True)),
+        lambda p: p.r.include_router(other()),
+    ]
+    if NESTED:  # 旧的 FastAPI 合并时就摊开了，往里面加本来就不算
+        ways.append(lambda p: p.inner.get("/new")(lambda: "漏了"))
+    if hasattr(APIRouter, "frontend"):
+        ways += [lambda p: p.r.frontend("/new", directory=tmp_path), lambda p: p.inner.frontend("/new", directory=tmp_path)]
+
+    def other():
+        r = APIRouter()
+        r.get("/new")(lambda: "漏了")
+        return r
+
+    for add in ways:
+        for tolerate in (False, True):
+            app, kit = FastAPI(), Kit(Site(), [Late(add), make("ok")], tolerate=tolerate)
+            app.include_router(kit.router())
+            if tolerate:
+                kit.start()
+                assert "合完接口以后又加了" in kit.broken["late"].why and "ok" not in kit.broken
+            else:
+                with pytest.raises(KitError, match="插件 late 在合完接口以后又加了"):
+                    kit.start()
+            web = TestClient(app)
+            assert web.get("/late/new").status_code == web.get("/late/new/").status_code == 404
+            assert web.get("/late/a").status_code == web.get("/late/b").status_code == (503 if tolerate else 200)
+            kit.stop()
+
+    app, kit, late = FastAPI(), None, Late(lambda p: None)  # 开起来以后才加的，没有再核对的时候，但是打不开
+    kit = Kit(Site(), [late])
+    app.include_router(kit.router())
+    kit.start()
+    web = TestClient(app)
+    assert web.get("/late/a").status_code == 200
+    for add in ways:
+        add(late)
+    assert web.get("/late/new").status_code == web.get("/late/new/").status_code == 404
+    assert web.get("/late/a").status_code == web.get("/late/b").status_code == 200
+    kit.stop()
+
+
+@pytest.mark.skipif(not hasattr(APIRouter, "frontend"), reason="这一版 FastAPI 没有 frontend()")
+def test_frontend_pages_are_refused(tmp_path):
+    (tmp_path / "index.html").write_text("漏了")
+
+    def direct(r, host):
+        r.frontend("/ui", directory=tmp_path)
+
+    def nested(r, host):
+        inner = APIRouter()
+        inner.frontend("/ui", directory=tmp_path)
+        r.include_router(inner)
+
+    for bad in (direct, nested):
+        with pytest.raises(KitError, match=r"frontend\(\)"):
+            routes(bad)
+
+
+def test_nested_routers_are_checked_one_by_one():
+    def put(*marks, inner_marks=()):
+        def add(r, host):
+            named = {"我": host.user(), "公开": public("公开")}
+            mid, inner = APIRouter(prefix="/mid"), APIRouter(prefix="/in")
+            inner.get("/x", dependencies=[named[m] for m in inner_marks])(lambda: 1)
+            mid.include_router(inner, prefix="/more", dependencies=[named[m] for m in marks])
+            r.include_router(mid)
+        return add
+
+    for bad in (put(), put("我", inner_marks=["公开"])):
+        with pytest.raises(KitError, match="/p/mid/more/in/x"):
+            routes(bad)
+    kit, _ = routes(put("我"))  # 外面一层写了也算
+    assert kit.public_routes == []
+    for good in (put("公开"), put(inner_marks=["公开"])):
+        kit, router = routes(good)
+        assert kit.public_routes == [("GET", "/p/mid/more/in/x", "公开")]
+        app = FastAPI()
+        app.include_router(router, prefix="/api")
+        assert TestClient(app).get("/api/p/mid/more/in/x").json() == 1
+
+
+def test_marks_lost_in_merge_do_not_count():
+    """认人只加在 dependant 上，FastAPI 合并时会丢，不能看着有就放行。"""
+    def patched(route, host):
+        route.dependant.dependencies.append(get_dependant(path=route.path, call=host.user().dependency))
+
+    def after(r, host):
+        r.get("/a")(lambda: 1)
+        patched(r.routes[-1], host)
+
+    def by_class(r, host):
+        class Mine(APIRoute):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                patched(self, host)
+
+        r.route_class = Mine
+        r.get("/a")(lambda: 1)
+
+    def nested(r, host):
+        inner = APIRouter()
+        after(inner, host)
+        r.include_router(inner)
+
+    class Same(Site):  # 每次给同一个，才认得出加上去的是它
+        one = Depends(lambda: "me")
+
+        def user(self, *perms):
+            return self.one
+
+    for bad in (after, nested) if not NESTED else (after, by_class, nested):
+        with pytest.raises(KitError, match="没有认人"):
+            routes(bad, Same())
+
+
+def test_copy_does_not_lead_back_to_the_original():
+    class Loop(APIRouter):
+        async def handle(self, scope, receive, send):
+            await self(scope, receive, send)
+
+    r = Loop()
+    out = merge.frozen(r)
+    assert [k for k, v in vars(out).items() if getattr(v, "__self__", None) is r] == []
+
+
+def test_router_defaults_survive_merge():
+    """留一份的时候，写在 APIRouter 上的默认做法不能丢。"""
+    class P(Plugin):
+        name = "p"
+
+        def routers(self):
+            r = APIRouter(prefix="/p", default_response_class=PlainTextResponse, responses={418: {"description": "茶壶"}}, dependencies=[public("公开")])
+            r.get("/a")(lambda: "好")
+            r.get("/files/{path:path}")(lambda path: path)
+            return [r]
+
+    app = FastAPI()
+    app.include_router(Kit(Site(), [P()]).router())
+    web = TestClient(app)
+    assert web.get("/p/a").text == "好" and web.get("/p/files/a/b").text == "a/b"
+    assert web.post("/p/a").status_code == 405
+    assert "418" in web.get("/openapi.json").json()["paths"]["/p/a"]["get"]["responses"]
 
 
 def test_commit_then_error_is_kept():

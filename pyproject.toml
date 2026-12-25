@@ -1,10 +1,10 @@
 [project]
 name = "eavekit"
-version = "0.1.21+eave"  # 带“+”的版本号公开的包仓库不收，装的时候不会被同名的包顶替
+version = "0.1.22+eave"  # 带“+”的版本号公开的包仓库不收，装的时候不会被同名的包顶替
 readme = "README.md"
 description = "屋檐：让不同的网站后台共用同一批功能插件的薄框架"
 requires-python = ">=3.12"
-dependencies = ["fastapi>=0.115", "sqlalchemy>=2.0"]
+dependencies = ["fastapi>=0.115,!=0.137.0,!=0.137.1", "sqlalchemy>=2.0"]
 
 [project.optional-dependencies]
 words = ["pypinyin>=0.51"]  # 拼音，见 eavekit/words

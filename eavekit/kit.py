@@ -17,7 +17,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
 from . import after as _after
-from . import protocol, settings, tables, wants
+from . import merge, protocol, settings, tables, wants
 from .errors import KitError, Refuse
 from .host import Host
 from .jobs import Jobs, Line, TaskState
@@ -267,6 +267,7 @@ class Kit:
         self._stopped = False  # 已经停过了，再停就不再叫插件
         self._setting_up: Plugin | None = None  # 正在接上的那个
         self._line, self._jobs = Line(), Jobs(self)
+        self._handed: dict[str, list[tuple[APIRouter, list[Any]]]] = {}  # 插件 → 它交来的，和当时里面有哪些
         self._paths: dict[tuple[str, str], tuple[str, str]] = {}  # (方法, 去掉参数名的地址) → (插件, 原来的地址)
         seen: dict[str, str] = {}
         given = {what for p in self.plugins for what in p.provides}
@@ -367,7 +368,9 @@ class Kit:
         return [x for p in self.plugins for x in p.large_bodies]
 
     def router(self) -> APIRouter:
-        """所有插件的接口。每个都要认人，或者用 public() 标明公开。没启动的插件，接口回 503。"""
+        """所有插件的接口。每个都要认人，或者用 public() 标明公开。没启动的插件，接口回 503。
+
+        只合这时候已经有的。插件以后再往自己的 APIRouter 里加，不会打得开，启动时还会报错。"""
         # 站点的 user() 可能要问登录插件，所以等 Kit 建好、站点来要的时候才合
         def gate(name: str) -> Any:
             def closed() -> None:
@@ -382,9 +385,13 @@ class Kit:
             before = dict(self._paths), list(self.public_routes)
             try:
                 with self._blame(p, "合接口"):
-                    mine = list(p.routers())
+                    given = list(p.routers())
+                    self._handed[p.name] = [(r, merge.held(r)) for r in given]
+                    mine = [merge.frozen(r) for r in given]
                     for r in mine:
-                        for route in r.routes:
+                        if any(merge.aside(x) for x in merge.every(r)):
+                            raise KitError(f"插件 {p.name} 用 frontend() 放了网页，看不出要不要登录，请直接写成接口")
+                        for route in merge.flat(r):
                             self._check_route(p, route)
             except KitError as e:
                 if not self.tolerate or not e.plugin:
@@ -400,6 +407,14 @@ class Kit:
             if lost := sorted({*p.polls, *(path for _, path in p.large_bodies)} - here):
                 log.warning("插件 %s 的 polls 或 large_bodies 写了没有的地址 %s，日志和大小限制不会照它做", p.name, "、".join(lost))
         return out
+
+    def _late(self, p: Plugin) -> KitError | None:
+        """合完以后又加的没核对过，也打不开。不报错的话，插件的人会以为加上了。"""
+        for r, had in self._handed.get(p.name, []):
+            if late := [x for x in merge.held(r) if not any(x is y for y in had)]:
+                where = getattr(late[0], "path", None) or "网页"
+                return KitError(f"插件 {p.name} 在合完接口以后又加了 {where}，接口要在 routers() 里一次给全", p.name)
+        return None
 
     def _check_route(self, p: Plugin, route: Any) -> None:
         d = getattr(route, "dependant", None)
@@ -633,14 +648,17 @@ class Kit:
                 if p.name in self.broken:  # 刚才前面的坏了，连带它
                     continue
                 up.append(p)
+                late = None
                 try:
                     p.start()
+                    if late := self._late(p):
+                        raise late
                 except Exception as e:
                     if not self.tolerate:
                         raise
                     up.remove(p)
                     self._quietly_stop(p)
-                    self._break(p, f"插件 {p.name} 启动时出错：{type(e).__name__}", e)
+                    self._break(p, str(e) if e is late else f"插件 {p.name} 启动时出错：{type(e).__name__}", e)
         except Exception:
             self._stop(up, 5)
             raise

@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from importlib import metadata
 from pathlib import Path
 
-from . import icon
+from . import icon, merge
 from .written import bad_tags
 
 HEADINGS = ["做什么", "安装和开关", "依赖", "设置", "权限", "接口", "数据表", "停用和移除", "升级记录"]
@@ -75,7 +75,7 @@ def imports(here: Path, name: str):
 
 
 def routes(plugin) -> set[str]:
-    return {f"{m} {r.path}" for router in plugin.routers() for r in router.routes for m in (getattr(r, "methods", None) or ["WEBSOCKET"])}
+    return {f"{m} {r.path}" for router in plugin.routers() for r in merge.flat(router) for m in (getattr(r, "methods", None) or ["WEBSOCKET"])}
 
 
 def problems(kit, api: dict[str, list[str]] | None = None) -> list[str]:
