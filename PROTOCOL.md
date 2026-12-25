@@ -357,7 +357,7 @@ kinds = (Kind("task", "任务", look),)   # look(db, user, 编号们) -> {编号
 
 | | 短名是 `find_time` 时 |
 |---|---|
-| 仓库 | `plugin-find-time` |
+| 仓库 | `eavekit-plugin-find-time`，组织里外都这样叫，搜名字就能找全 |
 | Python 包 | `eavekit_find_time` |
 | 后端安装包 | `eavekit-find-time` |
 | 前端安装包 | `eavekit-find-time-web` |
