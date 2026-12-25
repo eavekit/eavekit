@@ -186,5 +186,5 @@ export const createDrinks = ({ api }) => ({
 
 1. [说明](plugin-readme.md)写好，图标照[画法](icons.md)来一个。
 2. [测试](test-a-plugin.md)写够：谁能进，谁进不来，装上、升级、停了再开。
-3. 想以后能在后台里点一下就装，照[协议第 14 节](../PROTOCOL.md#14-想以后能在后台安装的现在就这样写草稿)写。
+3. 想以后能在后台里点一下就装，照[协议第 14 节](../PROTOCOL.md#14-在后台开关安装更新试用)写。
 4. [发版](release.md)。
