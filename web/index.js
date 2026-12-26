@@ -23,7 +23,7 @@ function checkProtocol(plugin) {
   if ('requires' in plugin) throw new Error(`插件 ${name} 还写着 requires，删掉它，依赖只写在后端的 depends 里`)
   if (!protocol) throw new Error(`插件 ${name} 没写 protocol，加上 protocol: '${PROTOCOL.join('.')}'`)
   const [major, minor] = /^\d+\.\d+$/.test(protocol) ? protocol.split('.').map(Number) : []
-  if (major !== PROTOCOL[0] || minor > PROTOCOL[1] || (major === 0 && minor !== PROTOCOL[1])) throw new Error(`插件 ${name} 要插件协议 ${protocol}，框架现在是 ${PROTOCOL.join('.')}`)
+  if (major !== PROTOCOL[0] || minor > PROTOCOL[1] || (major === 0 && minor !== PROTOCOL[1])) throw new Error(`插件 ${name} 需要插件协议 ${protocol}，框架当前为 ${PROTOCOL.join('.')}`)
 }
 
 function checkDefined(plugin) {
@@ -45,8 +45,8 @@ function merge(plugins, kind, what) {
 
 // 界面上公用的位置。站点有哪几种就支持哪几种，每个站点都有的只有 page
 export const PLACES = {
-  page: '单独一页', side: '侧边栏', dialog: '弹窗', home: '首页',
-  top: '顶栏', settings: '设置页', notice: '每页最上面'
+  page: '独立页面', side: '侧边栏', dialog: '弹窗', home: '首页',
+  top: '顶栏', settings: '设置页', notice: '全局通知栏'
 }
 // 除了上面这些，还有别的页面里的开头和末尾，例如 posts.start、posts.end，和只在一个站点用的 site.
 const isPlace = (name) => Object.hasOwn(PLACES, name) || /^[a-z][a-z0-9_-]*\.(start|end)$/.test(name) || /^site\../.test(name)

@@ -132,7 +132,7 @@ def test_versions_must_match(tmp_path, dist):
         return site.read(tmp_path / "site.toml")
 
     assert write("0.2.0").problems() == [] and write("0.2.0").requirements() == f"eavekit-notes==0.2.0+eave --hash=sha256:{'a' * 64}\n"
-    assert write("0.3.0").problems() == ["notes 要 0.3.0，装着的是 0.2.0"]
+    assert write("0.3.0").problems() == ["notes 需要 0.3.0，已安装的是 0.2.0"]
     with pytest.raises(KitError, match="对不上"):
         write("0.3.0").plugins()
     with pytest.raises(KitError, match="没说自己的类在哪"):
@@ -189,7 +189,7 @@ def test_command_line(tmp_path, dist):
 
     file = tmp_path / "site.toml"
     file.write_text('[plugins.not_there]\nversion = "0.1.0"\n')
-    assert run(str(file)).returncode == 1 and "没有装" in run(str(file)).stderr
+    assert run(str(file)).returncode == 1 and "未安装" in run(str(file)).stderr
     assert "没写 sha256" in run(str(file), "--pip").stderr
     file.write_text("")
     assert run(str(file)).stdout == "0 个插件都对得上\n" and run().returncode == 1

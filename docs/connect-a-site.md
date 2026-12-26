@@ -13,7 +13,7 @@ cd vendor && sha256sum -c SHA256SUMS && cd ..
 pip install vendor/*.whl
 ```
 
-几个仓库都有 `SHA256SUMS`，把里面的行合到一个文件里。整个 `vendor/` 提交进站点仓库，服务器上就不用另外的账号。这些包还不在公开的软件源上，不要写 `pip install eavekit-notes`，免得装到同名的包。
+几个仓库都有 `SHA256SUMS`，把里面的行合到一个文件里。整个 `vendor/` 提交进站点仓库，服务器上就不用另外的账号。这些包不在 PyPI 和 npm 上，不要写 `pip install eavekit-notes`，那边同名的包不是我们的。
 
 ## 2. 写一个 Host
 

@@ -40,7 +40,7 @@ def test_order_and_what_goes_wrong(host):
     assert [p.name for p in Kit(host, [user, mail]).plugins] == ["mail", "a"]
     with pytest.raises(KitError, match="插件 a 依赖 eavekit/eavekit-plugin-mail >=0.2，但没有装"):
         Kit(host, [user])
-    with pytest.raises(KitError, match="装着的是 0.1.0"):
+    with pytest.raises(KitError, match="已安装的是 0.1.0"):
         Kit(host, [user, make("mail", project=MAIL, version="0.1.0")])
     with pytest.raises(KitError, match="绕成了圈"):
         Kit(host, [make("a", project="x/a", depends=("x/b",)), make("b", project="x/b", depends=("x/a",))])
