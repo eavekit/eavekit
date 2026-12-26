@@ -36,6 +36,8 @@ PLUGINS = {
     "visitor": ("访客登录", "访客用邮箱或 GitHub 登录，和后台分开", False, False),
     "sponsor": ("赞助名单", "爱发电的新赞助排好队，点一下就上名单", False, False),
     "downloads": ("软件下载", "安装包放在自己网站上，自动取新版", False, False),
+    "collect": ("收集", "软件的用户自愿交内容，收什么由站长定", False, False),
+    "database": ("数据库", "看谁占得多，连接够不够，只读", False, False),
     "notes": ("便签", "记几条短便签", False, False),
     "transfer": ("快传", "同一个网里的设备传文件", False, False),
 }

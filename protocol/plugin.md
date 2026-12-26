@@ -170,6 +170,9 @@ SQLite、PostgreSQL、MySQL 8.4 以上、MariaDB 10.11 以上。站点选用哪�
 | 没有就加，有就改 | `sql.put(db, 表, {...}, set=["列"], plus=["累加的列"])` |
 | 自己编号的长整数主键 | `Column("id", sql.BigId, primary_key=True)` |
 
+- `sql.add` 报错以后要 `db.rollback()`，不要接住了接着提交。MySQL、MariaDB 上，存不下的那一行这时已经截短写进了这次事务。
+- 一次事务最好只拿一把锁。MySQL、MariaDB 的锁分成 4096 格，不同的名字偶尔会落在同一格，拿两把的可能互相等，数据库会让其中一个失败，重做一次就好。
+
 别的照着这几条写，四种就都能用：
 
 - 做主键、唯一或索引的文字列要写长度，`String(200)`，不能是 `Text`。`Text` 和 `LargeBinary` 多长都行，框架建表时会选够大的。

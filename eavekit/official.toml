@@ -1,43 +1,43 @@
 # 官方名单，由 tools/official.py 生成，不要手改。这些版本装在一起试过。
 
 [plugins.safety]  # 安全防护：加密存放、限频、封禁、操作记录
-version = "0.1.6"
-sha256 = "2be008c47b0f3feee257cf7270d452fca7132f7e3d0dd6c839125e8f5921c5a0"
-web = "ae4a58dd3de9a40cb938da187a13172ec9ac9c15f24ba0b204d93145ac5b1130"
+version = "0.1.7"
+sha256 = "8789a580060dc8dd2987abaf349abd426acab9b75292bb18457412be9ea3eedb"
+web = "b1275108fef79bb417a2edfa1838bdf99670a2b10107e1c1f2f0c33e59c77936"
 on = true
 fixed = true
 args = { key = "secret:safety_key" }
 
 [plugins.login]  # 登录：通行密钥、动态码，不用密码
-version = "0.2.5"
-sha256 = "1379886726140807d6ec3f4b06e1902bbaa36e1c211aa2d4bdf7dbe7c743597c"
-web = "3e2c3d1351b05166a13152f705277a1bedb286cc3a1d38b30468ce87de34d61f"
+version = "0.2.6"
+sha256 = "518d5647182bef59c75eb4e83d8b7412ab17489db9333e67ab130c3181d4bdbc"
+web = "fd956a477ee89b0db41cd3edf1fd450e26d58cb9de9577953c649cd0f403b40c"
 on = true
 fixed = true
 
 [plugins.backup]  # 备份：加密备份、恢复演练、异地备份
-version = "0.2.8"
-sha256 = "55275162a0dcaf0502ca12cc2c1eaa84f7726f092765c06e17921a60dd108d53"
-web = "e21ca303346a31f6f116959c8160567c6b4318ae523e9b7f3f45e47a29c23d94"
+version = "0.2.9"
+sha256 = "b80e3b165a5671dc67ee8dd47ac0fd3e8dbb47a3692ad334b1a49010c0062acc"
+web = "46bb098686d1324652b28a8e1b6b32c3eef0268a662a0737d0f1e6688a98ba41"
 on = true
 
 [plugins.manager]  # 插件管理：在后台开关、安装、更新插件
-version = "0.5.1"
-sha256 = "5c82d3f9cc4e6d37a2094d64004b6a7152766564f150decd1cb71d78555d5183"
-web = "c213687fc7f7f7b7728c00a8b6da3f42d70cf4c4bd72ee9e2ba904f2da393bc7"
+version = "0.8.0"
+sha256 = "0dfc2e72061c8ffb57ab5eeb16ccbae7dda8d5a957a400709d739b20bdc831ec"
+web = "1d905f918da710634dfb7f505dab8fa3e0800e734ffd893060d146bbff231635"
 on = true
 fixed = true
 
 [plugins.sso]  # 单点登录：别的程序用这里的账号登录
-version = "0.2.5"
-sha256 = "5a97cd4f61ffdcb71335b7d1e12e99ce73052e337fc2fe6d6268b6d2e51066dc"
-web = "87675e4a20150259e28f529f7a9044bfec91bd347a8d3f2423c12fbbefd18a0f"
+version = "0.2.6"
+sha256 = "d6da4cbb3941686442b55959847e4ea1d9e614cee863017ed9d2c14b8bcaffdf"
+web = "f9e46df3de0eb740599373c7a9e36071b29bad1522bf14dd1a7f54ec85421fea"
 on = false
 
 [plugins.mail]  # 邮件：往一个邮箱寄信，别的插件用它
-version = "0.2.6"
-sha256 = "0457d9909191a5aa89ed3fbc6cd12a2084cd34dc27ad9c208acb05a06b79392b"
-web = "5fb84bf3855e4c30a062f2e39db835fbaedcf731ae84266ab69641506dde01a8"
+version = "0.2.7"
+sha256 = "d90a5a9c7870142625c2d99a94968914c19a1236ac8190462dbabdb4c4a801b4"
+web = "369b8ada33ee7eb131529883bd220fa36b56114b9d1442c7eb4a369449457f20"
 on = false
 
 [plugins.alerts]  # 告警：哪里不对，马上通知
@@ -47,21 +47,21 @@ web = "b8da5cc5979ec34a94272d2e1aa9f39448a2f7b09bb8909ad9d3e090f370864a"
 on = false
 
 [plugins.comments]  # 评论：网站上的评论，先审后发
-version = "0.3.4"
-sha256 = "cc8f927b3f1b076b5416ea34587c4d7475fd153e51a407f6aeff865ecade25ef"
-web = "31617c59d4e5ee5bd771e4a057cbf21cf77b238ccc59e19f26e68096c8fa583d"
+version = "0.3.5"
+sha256 = "cdbd46af8dd5ffb788b2872d775500159066701d9f796ddce31131acd05a41ca"
+web = "c6b9a28ab1e680ecfa521b8659c0c8bfa4789ab34344f74bf04779ccd757e3c0"
 on = false
 
 [plugins.publish]  # 发布：把内容送到 GitHub 仓库
-version = "0.2.7"
-sha256 = "8df3aa4a5b67028d0ce0a03e614c24c8ac67fec5023ff178c7df40857affc115"
-web = "bd3f9033aeb7b0fea1c90e23c26c07dbfd03479dc067225c5f5d8cae9b4c8ba2"
+version = "0.2.8"
+sha256 = "dde5123b8d4bdb37f6f4b68c238cc3e966112813d9262886b9ac2e182a9364ac"
+web = "d98ca1634149bfebb5b9dc4cd9aa0065e2027959e08715266522e384c7eda586"
 on = false
 
 [plugins.writing]  # 写作：在后台写文章，配合发布用
-version = "0.2.17"
-sha256 = "a673c89d8837a562efaadea7607ad21c5e38fe758c485d1a09827d09245f9b4b"
-web = "c1d1412b954d46c1ddc2c59ea94d1ef4c452d53b5e73ccd63e1806b0c01fc5d5"
+version = "0.2.18"
+sha256 = "c16035cad636c010f84a5331dc6488f247eb94f458315a3cc8e707e3262d0abe"
+web = "cbbf46ac030083a2e383998a5198603dbb80dbc1a02f19e1069d7313ed0ddaa4"
 on = false
 
 [plugins.deploy]  # 网站上线：换上新做好的网站，能退回
@@ -71,27 +71,27 @@ web = "4e080ae01b9d9dab070f2af88511532ef4bf2b86a93a5de819a1ff6b7434a85d"
 on = false
 
 [plugins.visits]  # 访问统计：每天多少人来，不记名
-version = "0.1.9"
-sha256 = "3313c0a8821c24a6c23ffbb4496ecdc4ce44b35069e51902ccc4769b2af7b686"
-web = "7afaa18016caaf21e77d39f37f3f8a7c7100622213623b9046ef62c7228c53ff"
+version = "0.1.10"
+sha256 = "2758001025bd453d99af280d3054302a60576604886f1cdf8d50836c3b417509"
+web = "2ddc925b3667a58a2bb3e8a888cbb4d082eda9b99e35fa721fa450bdbe057e2d"
 on = false
 
 [plugins.search]  # 检索：一个框找遍全站，只给看得到的
-version = "0.3.0"
-sha256 = "60ec83ff0bb360c6bbeab8b549162c3a7788e8bb387ff9710c813d0a6acdea7b"
-web = "c171f929ca83652d4e761f08162738860b90b8c766e281f8c5340a206fa70d91"
+version = "0.3.1"
+sha256 = "50bc18d5f915c5e2e58c95edcec1878fdc66dbb2c092a052bc75abc365edbe5a"
+web = "77c2bd43c167802926f7899cf1abf54d1e0ffc29efe7efda3a2cbf6ffa7dde59"
 on = false
 
 [plugins.drive]  # 网盘：文件夹、历史版本、回收站、预览
-version = "0.2.0"
-sha256 = "2602f4e51df6cf77465258748f5700de3870c2ef3acc06bf42015a514ac96839"
-web = "018367800165dd4491f0f14745bd868f91d0b73969541370bc237bd7b2429359"
+version = "0.2.1"
+sha256 = "1d0299f730f3ce64d63aa56353bff97eb15a279a2fbb33b86b207f845e91d6ac"
+web = "6ead5286fbe2369e175358288de2b34a7b4fc665f5f23b2304baccd587df8a69"
 on = false
 
 [plugins.photos]  # 照片识别：网盘里的照片按人、事件、地点归好
-version = "0.3.0"
-sha256 = "b3c6d55e9e9fac1beff7105649e00c949fb4fac4a4b0be6eb27ecb8939d7b702"
-web = "7110a976d2f77f3b9886e88d40f83802389e41d4c50de927feb74b779cd8ef6d"
+version = "0.3.1"
+sha256 = "b50475168cbec50722054de6d5215ba051daef77ce1c267f9d49ff84e5639185"
+web = "8282b34dbc314a223005be156a41ec51d52c6031d5bab85376bd01017f7f6cff"
 on = false
 
 [plugins.visitor]  # 访客登录：访客用邮箱或 GitHub 登录，和后台分开
@@ -101,15 +101,27 @@ web = "a0f1f2e5cb4e20f726251c1bbde8a6704acb44860051bb71d5dce2fbd55b3870"
 on = false
 
 [plugins.sponsor]  # 赞助名单：爱发电的新赞助排好队，点一下就上名单
-version = "0.2.2"
-sha256 = "c0500c9e9c36a7eccd608c0dcc3e3756ae864407261f838b323b468892414746"
-web = "ba6abee5e4107f84d0aae0fd180801a40458d6c2fe77b97f94a426ee256180a3"
+version = "0.2.3"
+sha256 = "acdc52ee54bf385a1d5945d5254ea5b35c360e3920707c29b8cfb46b639ad1a1"
+web = "c590cd218e7e3d73865fa106f6fbf1d1c07e1d6022403a2ac97aaad7e5382869"
 on = false
 
 [plugins.downloads]  # 软件下载：安装包放在自己网站上，自动取新版
-version = "0.2.0"
-sha256 = "9a9d1dd874b27467bce3bdb839c816237a29e216d570cb3128715b6bbcae4196"
-web = "64f0a66a60b8730fe8d3c82adfe209f96c218b303b18096634df623a37e6aa5e"
+version = "0.4.0"
+sha256 = "c8bb280b0e9a43019aec2a21af8516968911d943742bc70a16429fd0090333ca"
+web = "1030191ac77d5e172bf21aa4a6e58b8e6963125ff465c2ee22fea18067093bca"
+on = false
+
+[plugins.collect]  # 收集：软件的用户自愿交内容，收什么由站长定
+version = "0.1.0"
+sha256 = "08200fffddb3753df57099defc0bbe28e02480d6ce863c1967aa6372d22760b3"
+web = "ff18f54d2ff1932db4cb4c50d29ce42bfcfbf7d94f90286221bc50210419ebe9"
+on = false
+
+[plugins.database]  # 数据库：看谁占得多，连接够不够，只读
+version = "0.1.0"
+sha256 = "4969f98712b457dd6227d0c820a97f9afe3789d52f22dcb9f336869c2dfd1ae6"
+web = "31ee9efd190cfe93fda201caff462edac6b946462153a705f1c38f69be605b19"
 on = false
 
 [plugins.notes]  # 便签：记几条短便签

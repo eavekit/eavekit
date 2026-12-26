@@ -59,3 +59,7 @@ app.include_router(kit.router(), prefix="/api")
 ## 左邻右舍
 
 每个插件一个仓库，叫 `eavekit-plugin-短名`，都带着 [`eavekit-plugin`](https://github.com/search?q=topic%3Aeavekit-plugin+org%3Aeavekit&type=repositories) 标签。最小的一间是[便签](https://github.com/eavekit/eavekit-plugin-notes)，想自己盖就从[插件模板](https://github.com/eavekit/eavekit-plugin-template)开始。
+
+## 许可证
+
+[Apache-2.0](LICENSE)。拿去用、拿去改都行，改过的地方写一声。

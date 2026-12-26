@@ -47,6 +47,8 @@
 | <img src="icons/comments-tile.svg" width="56" alt="评论图标"> | 评论 | [`comments.svg`](icons/comments.svg) | 先说的一句 | 接着回的一句 |
 | <img src="icons/publish-tile.svg" width="56" alt="发布图标"> | 发布 | [`publish.svg`](icons/publish.svg) | 网页窗口 | 送上去的新版本 |
 | <img src="icons/writing-tile.svg" width="56" alt="写作图标"> | 写作 | [`writing.svg`](icons/writing.svg) | 笔和一行字 | 笔帽 |
+| <img src="icons/collect-tile.svg" width="56" alt="收集图标"> | 收集 | [`collect.svg`](icons/collect.svg) | 敞口的收件盒 | 交进来的一份 |
+| <img src="icons/database-tile.svg" width="56" alt="数据库图标"> | 数据库 | [`database.svg`](icons/database.svg) | 圆筒 | 占地方的那一块 |
 | <img src="icons/notes-tile.svg" width="56" alt="便签图标"> | 便签 | [`notes.svg`](icons/notes.svg) | 一张便签 | 折起的角 |
 | <img src="icons/deploy-tile.svg" width="56" alt="网站上线图标"> | 网站上线 | [`deploy.svg`](icons/deploy.svg) | 服务器的托盘 | 换上去的那一版 |
 | <img src="icons/downloads-tile.svg" width="56" alt="软件下载图标"> | 软件下载 | [`downloads.svg`](icons/downloads.svg) | 接东西的托盘 | 落下来的安装包 |

@@ -11,6 +11,12 @@ permissions:
   contents: read # 测试会跑合并请求里的代码，不给写权限；只有下面单独的发版任务能写
 jobs:
   check:
+    # 合进 main 不再跑：合并请求里全跑过，打标签发版时还会全跑一遍
+    if: github.event_name != 'push' || startsWith(github.ref, 'refs/tags/')
+    # 同一个合并请求又推了新的，就停掉旧的。发版的不停
+    concurrency:
+      group: plugin-check-${{ github.ref }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     services:
