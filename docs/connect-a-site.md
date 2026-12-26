@@ -220,7 +220,7 @@ import { notesPlugin } from 'eavekit-notes-web'
 import Notes from './views/Notes.vue'
 
 export const kit = createKit({
-  host: { api, can },
+  host: { api, can, zone: 'Asia/Shanghai' },
   plugins: [notesPlugin({ blocks: [{ id: 'page', title: '便签', component: Notes, path: '/notes', fits: ['page'] }] })]
 })
 ```

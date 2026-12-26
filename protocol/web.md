@@ -26,6 +26,7 @@ const kit = createKit({ host: { api, can }, plugins: [notes] })
 |---|---|
 | `can(perm)` | 当前这个人有没有权限。不给就都算有，所以有权限之分的站点一定要给 |
 | `api.get(path, params, options)`、`api.post(path, body, options)` | 直接给出数据。`path` 是后端声明的地址，前缀由站点加 |
+| `zone` | 可以不给。站点的时区名，如 `Asia/Shanghai`，写错了显示时间时会报错。页面上的时间照它写，没给就按设备的时区。站点可能晚一点才填上，插件显示时再取，不要提前存下来 |
 | `options.signal` | 用来取消，站点可以忽略，所以插件要自己丢掉过期的结果 |
 | 出错时 | 抛 `Error`，`message` 能给人看，`status` 是状态码，没连上是 0 |
 
