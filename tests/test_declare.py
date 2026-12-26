@@ -8,7 +8,7 @@ import pytest
 from fastapi import APIRouter
 from sqlalchemy import Column, ForeignKey, Integer, MetaData, String, Table, create_engine, event, func, insert, orm, select, text
 
-from eavekit import Command, Kind, Kit, KitError, Migration, Plugin, Refuse, Setting, Shown, check, icon, on_sqlite, public, testing
+from eavekit import Command, Kind, Kit, KitError, Migration, Plugin, Refuse, Setting, Shown, check, fit, icon, public, testing
 from eavekit.host import unsaved
 
 
@@ -190,11 +190,11 @@ def test_savepoints_follow_the_outer_transaction(site):
 
 def test_sqlite_without_the_fix_is_told(tmp_path, caplog):
     plain = create_engine(f"sqlite:///{tmp_path}/a.db")
-    fixed = on_sqlite(create_engine(f"sqlite:///{tmp_path}/b.db"))
+    fixed = fit(create_engine(f"sqlite:///{tmp_path}/b.db"))
     for eng, told in ((fixed, False), (plain, True)):
         kit = Kit(testing.Site(tmp_path))
         kit.prepare(engine=eng)
-        assert ("on_sqlite" in caplog.text) is told
+        assert ("fit(" in caplog.text) is told
         eng.dispose()
 
 

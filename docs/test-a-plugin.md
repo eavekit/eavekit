@@ -7,10 +7,11 @@ pytest                              # SQLite，几秒
 (cd web && node --test)             # 前端
 ```
 
-换成 PostgreSQL 再测一遍，两种数据库的脾气不一样。它会清空那个库的 `public`，只能指向空库：
+换成 PostgreSQL、MySQL、MariaDB 再各测一遍，它们的脾气不一样。**会清空那个库**，只能指向专门测试用的空库：
 
 ```bash
 EAVEKIT_TEST_DB=postgresql+psycopg://用户:密码@127.0.0.1/空库 pytest
+EAVEKIT_TEST_DB="mysql+pymysql://用户:密码@127.0.0.1/空库?charset=utf8mb4" pytest   # MariaDB 也这样写
 ```
 
 ## 现成的假站点

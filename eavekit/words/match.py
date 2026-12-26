@@ -189,13 +189,16 @@ def _walk(steps: tuple[tuple[str, str, bool], ...], cells: list[tuple[str, str]]
 def sounds_like(db: Any, column: Any, token: str, gaps: bool = False) -> Any | None:
     """查询条件：column 里存的 encode() 结果对得上 token。不值得比的词返回 None。
 
-    PostgreSQL 用自己的正则，能走索引；SQLite 的正则其实是 Python 的，会卡住，所以换成 sounds。"""
-    from sqlalchemy import Boolean, func
+    PostgreSQL 用自己的正则，能走索引；别的数据库的正则遇到重复的字会卡住，所以换成 sounds：
+    SQLite 在库里调它，MySQL、MariaDB 先把这一列取出来逐个比，几万条以内都够快。"""
+    from sqlalchemy import Boolean, func, select
 
     if not usable(token):
         return None
     if db.get_bind().dialect.name == "postgresql":
         return column.regexp_match(pattern(token, gaps))
+    if db.get_bind().dialect.name != "sqlite":
+        return column.in_([x for x in db.scalars(select(column).where(column.is_not(None)).distinct()) if sounds(token, x, gaps)])
     here = db.connection()
     if not here.info.get("eavekit_sounds"):
         here.connection.driver_connection.create_function("eavekit_sounds", 3, lambda q, py, g: bool(py) and sounds(q, py, bool(g)), deterministic=True)

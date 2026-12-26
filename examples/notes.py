@@ -8,7 +8,7 @@ from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine, 
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from eavekit import Host, Kit, Migration, Permission, Plugin, Setting, Task, on_sqlite, public
+from eavekit import Host, Kit, Migration, Permission, Plugin, Setting, Task, fit, public
 
 meta = MetaData()
 notes = Table("notes_items", meta, Column("id", Integer, primary_key=True), Column("owner", Integer, nullable=False),
@@ -61,7 +61,7 @@ class Me:
     id = 1
 
 
-engine = on_sqlite(create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}))
+engine = fit(create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False}))
 
 
 class Site(Host):

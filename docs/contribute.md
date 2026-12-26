@@ -34,10 +34,10 @@ ruff check . && pytest
 (cd examples && python -m eavekit.check notes:kit)
 ```
 
-换成 PostgreSQL 再测一遍。它会清空那个库的 `public`，只能指向空库：
+换成 PostgreSQL、MySQL、MariaDB 再各测一遍。会清空那个库，只能指向专门测试用的空库：
 
 ```bash
-EAVEKIT_TEST_DB=postgresql+psycopg://用户:密码@127.0.0.1/空库 pytest tests/test_kit.py tests/test_abilities.py tests/test_jobs.py tests/test_declare.py tests/test_live.py
+EAVEKIT_TEST_DB=postgresql+psycopg://用户:密码@127.0.0.1/空库 pytest tests/test_sql.py tests/test_cache.py tests/test_report.py tests/test_kit.py tests/test_abilities.py tests/test_jobs.py tests/test_declare.py tests/test_live.py
 ```
 
 ## 文档跟着代码走

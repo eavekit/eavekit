@@ -12,11 +12,12 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.testclient import TestClient
 from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine, inspect, text
 from sqlalchemy.engine import make_url
-from sqlalchemy.exc import ProgrammingError
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
-from eavekit import Host, Kit, KitError, Migration, Permission, Plugin, Setting, Task, merge, public
+from eavekit import Host, Kit, KitError, Migration, Permission, Plugin, Setting, Task, fit, merge, public
+from eavekit.sql import is_mysql, wipe
 
 PG = os.environ.get("EAVEKIT_TEST_DB")
 _probe = APIRouter()
@@ -27,10 +28,8 @@ NESTED = bool(_probe.routes)  # 这一版 FastAPI 合并时不摊开，只记着
 class Site(Host):
     def __init__(self):
         if PG:
-            self.eng = create_engine(PG)
-            with self.eng.begin() as c:
-                c.execute(text("DROP SCHEMA public CASCADE"))
-                c.execute(text("CREATE SCHEMA public"))
+            self.eng = fit(create_engine(PG))
+            wipe(self.eng)
         else:
             self.eng = create_engine("sqlite://", poolclass=StaticPool, connect_args={"check_same_thread": False})
 
@@ -393,21 +392,27 @@ def test_check_does_not_touch_the_database():
     assert inspect(site.eng).get_table_names() == []
 
 
-@pytest.mark.skipif(not PG, reason="要 PostgreSQL")
+@pytest.mark.skipif(not PG, reason="SQLite 不分账号")
 def test_upgrade_with_another_account():
     """平时的账号不能建表，升级账号在命令行里做完，平时的账号照样能读写。"""
     site, m = Site(), MetaData()
     Table("t", m, Column("id", Integer, primary_key=True), Column("n", Integer))
+    if mysql := is_mysql(site.eng):
+        first = ("DROP USER IF EXISTS daily", "CREATE USER daily IDENTIFIED BY 'daily'",
+                 f"GRANT SELECT, INSERT, UPDATE, DELETE ON {site.eng.url.database}.* TO daily")
+        last = ("DROP USER daily",)
+    else:
+        first = ("DROP ROLE IF EXISTS daily", "CREATE ROLE daily LOGIN PASSWORD 'daily'", "GRANT USAGE ON SCHEMA public TO daily",
+                 "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO daily",
+                 "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE ON SEQUENCES TO daily")
+        last = ("DROP OWNED BY daily", "DROP ROLE daily")
     with site.eng.begin() as c:
-        c.execute(text("DROP ROLE IF EXISTS daily"))
-        c.execute(text("CREATE ROLE daily LOGIN PASSWORD 'daily'"))
-        c.execute(text("GRANT USAGE ON SCHEMA public TO daily"))
-        c.execute(text("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO daily"))
-        c.execute(text("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE ON SEQUENCES TO daily"))
-    owner, site.eng = site.eng, create_engine(make_url(PG).set(username="daily", password="daily"))
+        for q in first:
+            c.execute(text(q))
+    owner, site.eng = site.eng, fit(create_engine(make_url(PG).set(username="daily", password="daily")))
     kit = Kit(site, [make("t", metadata=m, migrations=(Migration("x", lambda db: db.execute(text("CREATE INDEX i ON t (n)")), new_site=True),))])
     try:
-        with pytest.raises(ProgrammingError):
+        with pytest.raises(OperationalError if mysql else ProgrammingError):
             kit.prepare()
         kit.prepare(engine=owner)
         kit.check()
@@ -417,8 +422,8 @@ def test_upgrade_with_another_account():
     finally:
         site.eng.dispose()
         with owner.begin() as c:
-            c.execute(text("DROP OWNED BY daily"))
-            c.execute(text("DROP ROLE daily"))
+            for q in last:
+                c.execute(text(q))
 
 
 def db_with(*sql):
@@ -531,7 +536,7 @@ def test_only_declared_tables_are_touched():
     assert [c["name"] for c in insp.get_columns("mine")] == ["id"]
     cols = {c["name"]: c["type"] for c in insp.get_columns("old")}
     assert set(cols) == {"id", "n", "extra", "added"} and isinstance(cols["n"], Integer) and insp.get_indexes("old") == []
-    assert kit.tables == ["plugin_migrations", "old"]
+    assert [t for t in kit.tables if t != "plugin_locks"] == ["plugin_migrations", "old"]
 
 
 def test_failed_migration_rolls_back():
@@ -548,7 +553,7 @@ def test_failed_migration_rolls_back():
     with site.session() as db:
         assert db.scalar(text("SELECT count(*) FROM t")) == 0
         assert db.scalar(text("SELECT count(*) FROM plugin_migrations")) == 0
-    if PG:  # PostgreSQL 连改表结构也一起撤回，SQLite 默认不会
+    if site.eng.dialect.name == "postgresql":  # 连改表结构也一起撤回，别的不会
         assert "extra" not in {c["name"] for c in inspect(site.eng).get_columns("t")}
 
 

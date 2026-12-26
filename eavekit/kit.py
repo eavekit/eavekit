@@ -18,7 +18,8 @@ from sqlalchemy.orm import Session
 from starlette.routing import compile_path
 
 from . import after as _after
-from . import merge, protocol, settings, tables, wants
+from . import merge, protocol, report, settings, sql, tables, wants
+from .cache import Memory
 from .errors import KitError, Refuse
 from .host import Host
 from .jobs import Jobs, Line, TaskState
@@ -220,6 +221,7 @@ class Kit:
         if tolerate:
             vital = _vital(every, self.replace, skippable)
         self._essential = vital
+        self._stand_ins = {**_STAND_INS, "cache": Memory()}
         while True:
             try:
                 return self._assemble(host, [p for p in every if p.name not in self.broken])
@@ -302,7 +304,7 @@ class Kit:
                         raise KitError(f"插件 {p.name} 的设置 {x.key} 是保密的，这个站点没有 vault 能力，存不了", p.name, "vault")
                 if protocol.check(p, self._is_forced(p)):
                     self.forced.add(p.name)
-                if nobody := [n for n in p.uses if n not in here and n not in given]:
+                if nobody := [n for n in p.uses if n not in here and n not in given and n != "cache"]:
                     log.info("插件 %s 有就用的 %s 没有人提供，对应的功能不会有", p.name, "、".join(nobody))
                 if lost := wants.lacking(p, self.plugins, self.replace):
                     log.info("插件 %s 建议一起装的：%s。不装也能用", p.name, "；".join(lost))
@@ -349,7 +351,8 @@ class Kit:
     @property
     def tables(self) -> list[str]:
         """框架和插件管着的表。站点自己另用 Alembic 之类的工具时，比对结构要跳过这些。"""
-        return [t for m in (tables.meta, *self._extra) for t in m.tables] + [t for p in self._every if p.metadata is not None for t in p.metadata.tables]
+        ours = [tables.meta, *([sql.locks_meta] if sql.is_mysql(self.host.engine()) else []), *self._extra]
+        return [t for m in ours for t in m.tables] + [t for p in self._every if p.metadata is not None for t in p.metadata.tables]
 
     @property
     def _extra(self) -> list[MetaData]:
@@ -481,10 +484,10 @@ class Kit:
             self._owners[name] = self._setting_up
 
     def service(self, name: str) -> Any | None:
-        """别的插件提供的能力，没装就是 None，用的一方自己决定没有时怎么办。通知是例外，没装时给一个什么也不做的。
+        """别的插件提供的能力，没装就是 None，用的一方自己决定没有时怎么办。例外有两样：没装通知给一个什么也不做的，没装缓存给一个放在内存里的。
 
         用时现取，不要存下来。被调用的一方不提交，由接口或定时任务提交。"""
-        return self._services[name] if name in self._services and self.gives(name) else _STAND_INS.get(name)
+        return self._services[name] if name in self._services and self.gives(name) else self._stand_ins.get(name)
 
     def has(self, name: str) -> bool:
         """这种能力装没装，站点给的也算。"""
@@ -662,8 +665,26 @@ class Kit:
         """还差哪些升级，空的就是都做完了。只读，不改库。"""
         return tables.pending(tables.look(self.host.engine(), self.plugins, self._extra), self.plugins, self._extra)
 
+    def database(self) -> report.Database:
+        """数据库现在的样子：每个插件的表多大、升级到哪、连接够不够。只读。给后台页面和告警用，别每个请求都调。"""
+        engine = self.host.engine()
+        now = tables.look(engine, self.plugins, self._extra)
+        whose = {t: "eavekit" for m in (tables.meta, sql.locks_meta, tables.clock_meta) for t in m.tables}
+        whose |= {t: p.name for p in self._every if p.metadata is not None for t in p.metadata.tables}
+        with engine.connect() as conn:
+            kind, version, size, used, most = report.about(conn)
+            have = [report.TableSize(n, whose.get(n, ""), s, r) for n, (s, r) in report.sizes(conn).items()]
+        done: dict[str, list[str]] = {}
+        for name, _, step in (k.partition(":") for k in sorted(now.done)):
+            done.setdefault(name, []).append(step)
+        if size is None:
+            size = sum(t.size or 0 for t in have)
+        have.sort(key=lambda t: (-(t.size or 0), t.name))
+        return report.Database(kind, version, size, have, done, tables.pending(now, self.plugins, self._extra), used, most)
+
     def check(self) -> None:
         """服务启动时核对库升级过没有，没有就报错，不去改库。"""
+        sql.ready(self.host.engine())
         now = tables.look(self.host.engine(), self.plugins, self._extra)
         for p in self.plugins if self.tolerate else ():
             if p.name not in self.broken and (lack := tables.pending(now, [p], [])):

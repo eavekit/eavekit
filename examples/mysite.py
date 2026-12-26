@@ -16,10 +16,10 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from eavekit import Host, Kit, on_sqlite
+from eavekit import Host, Kit, fit
 
 log = logging.getLogger(__name__)
-engine = on_sqlite(create_engine(os.environ.get("EAVE_DB", "sqlite:///site.db")))
+engine = fit(create_engine(os.environ.get("EAVE_DB", "sqlite:///site.db")))
 
 
 class Me:

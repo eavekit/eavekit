@@ -4,8 +4,8 @@
 
 ```python
 from eavekit import CAPABILITIES, PROTOCOL, VERSION, Broken, Command, Host, Kind, Kit, KitError, Migration, Permission, Person
-from eavekit import Plugin, Refuse, Setting, Shown, Task, TaskState, on_sqlite, public
-from eavekit import check, icon, testing
+from eavekit import Plugin, Refuse, Setting, Shown, Task, TaskState, fit, on_sqlite, public
+from eavekit import check, icon, report, sql, testing
 ```
 
 ## Plugin
@@ -67,7 +67,8 @@ from eavekit import check, icon, testing
 | `VERSION` | 框架自己的版本 |
 | `Broken(plugin, why, because="")` | 没启动的插件：给人看的原因，和是因为哪个插件连带的 |
 | `CAPABILITIES` | 协议里的各种能力，和给人看的说法 |
-| `on_sqlite(engine)` | 用 SQLite 的站点包住 `create_engine(...)`，不然保存点撤不干净 |
+| `fit(engine)` | 站点建好 engine 马上包一层：`fit(create_engine(...))`，几种数据库就一个脾气 |
+| `on_sqlite(engine)` | `fit` 的老名字，照样能用 |
 
 `Setting` 后面几样都可以不写：
 
@@ -127,6 +128,7 @@ from eavekit import check, icon, testing
 | `plan(start=True)` | `prepare` 会做什么，按先后列出来，只看不改 |
 | `pending()` | 还差哪些升级，只看不改 |
 | `check()` | 有差的就报错 |
+| `database()` | 每个插件的表多大、升级到哪、连接够不够，只看不改，见 [report](#report) |
 | `router()` | 所有插件的接口，合成一个 |
 | `start()` | 启动插件 |
 | `stop(patience=30)` | 做完手上的，停掉插件，最多等这么多秒 |
@@ -155,7 +157,7 @@ from eavekit import check, icon, testing
 |---|---|
 | `host` | 站点 |
 | `provide(name, service)` | 交出一个能力，在 `setup` 里 |
-| `service(name)` | 取一个能力，没有是 `None`。用时现取 |
+| `service(name)` | 取一个能力，没有是 `None`，`notify` 和 `cache` 总是有。用时现取 |
 | `has(name)` | 有没有这种能力，站点的也算 |
 | `slot(name, *args)` | 问一遍公共位置，`[(插件名, 结果)]` |
 | `ask(db, name, *args)` | 同上，还说谁出错了，`([...], [插件名])` |
@@ -184,6 +186,36 @@ from eavekit import check, icon, testing
 |---|---|
 | `lab(folder, *plugins, capabilities=(), provide=None, site=None)` | `with` 里是装好插件的假站点，有 `site`、`kit`、`app`、`client(权限)` |
 | `Site(folder, capabilities=())` | 假站点，只有一条数据库连接，权限看请求头 `x-can`。要改的写子类 |
+
+## sql
+
+几种数据库写法不一样的地方，见[协议第 5 节](../protocol/plugin.md#哪几种数据库试用)。
+
+| 名字 | 作用 |
+|---|---|
+| `lock(db, name)` | 同一个名字的排队，提交或撤回时放开。先拿锁再读 |
+| `add(db, table, *rows)` | 没有才加，返回真加了几行 |
+| `put(db, table, row, set=(), plus=(), key=())` | 没有就加，有就改：`set` 换成新的，`plus` 往上累加。`key` 不写就是主键 |
+| `BigId` | 会自己编号的长整数主键 |
+| `is_mysql(db)` | 是不是 MySQL 或 MariaDB，实在绕不开时才用 |
+| `wipe(engine)` | 清空这个库，只在测试里用 |
+
+## cache
+
+| 名字 | 作用 |
+|---|---|
+| `Memory(most=8_000_000)` | 自带的缓存，`most` 是最多占多少字节。想改大小，站点写 `Kit(..., provide={"cache": Memory(32_000_000)})` |
+
+函数和规矩见[协议第 8 节](../protocol/abilities.md#缓存试用)。
+
+## report
+
+`kit.database()` 给出的两样，都只能看。
+
+| 名字 | 内容 |
+|---|---|
+| `Database(kind, version, size, tables, done, pending, used, most)` | 哪种、哪一版、整个库多大、各张表、做过的和还差的升级、连着几条、最多几条。`tight` 是连接快用完了 |
+| `TableSize(name, plugin, size, rows)` | 一张表，归哪个插件，多少字节，大约多少行 |
 
 ## icon
 

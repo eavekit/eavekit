@@ -9,9 +9,11 @@ from .jobs import TaskState
 from .kit import Broken, Kit, public
 from .plugin import Command, Kind, Migration, Permission, Plugin, Setting, Shown, Task
 from .protocol import CAPABILITIES, PROTOCOL, VERSION
-from .tables import on_sqlite
+from .sql import fit
+
+on_sqlite = fit  # 老名字，照样能用
 
 __all__ = [
     "CAPABILITIES", "PROTOCOL", "VERSION", "Broken", "Command", "Host", "Kind", "Kit", "KitError", "Migration", "Permission", "Person", "Plugin",
-    "Refuse", "Setting", "Shown", "Task", "TaskState", "on_sqlite", "public",
+    "Refuse", "Setting", "Shown", "Task", "TaskState", "fit", "on_sqlite", "public",
 ]

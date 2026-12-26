@@ -4,7 +4,7 @@
 
 ## 要什么
 
-Python 3.12 以上。数据库先用 SQLite，不用装；正式用时换成 PostgreSQL 14 以上。写前端才需要 Vue 3.5 以上。
+Python 3.12 以上。数据库先用 SQLite，不用装；正式用时换成 PostgreSQL 14 以上，也能用 MySQL 8.4、MariaDB 10.11 以上。写前端才需要 Vue 3.5 以上。
 
 `eavekit` 还不在公开的软件源上，从这个仓库装。
 

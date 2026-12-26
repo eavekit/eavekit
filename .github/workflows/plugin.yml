@@ -12,13 +12,23 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:16-alpine
         env: { POSTGRES_PASSWORD: test, POSTGRES_DB: empty }
         ports: ['5432:5432']
         options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+      mysql:
+        image: mysql:8.4
+        env: { MYSQL_ROOT_PASSWORD: test }
+        ports: ['3306:3306']
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1 -ptest" --health-interval 2s --health-retries 60
+      mariadb:
+        image: mariadb:11.8
+        env: { MARIADB_ROOT_PASSWORD: test }
+        ports: ['3307:3306']
+        options: --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 2s --health-retries 60
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -31,13 +41,23 @@ jobs:
       - name: 先装 vendor/ 里的框架，再装插件，免得装到外面同名的包
         run: |
           pip install -q vendor/*.whl
-          pip install -q --find-links vendor -e '.[${{ inputs.extras }}]' ruff build
+          pip install -q --find-links vendor -e '.[${{ inputs.extras }}]' ruff build 'pymysql[rsa]'
       - run: ruff check .
       - name: 测试，SQLite
         run: pytest -q
       - name: 测试，PostgreSQL
         run: pytest -q
         env: { EAVEKIT_TEST_DB: postgresql+psycopg://postgres:test@127.0.0.1/empty }
+      - name: 测试，MySQL 和 MariaDB
+        run: |
+          try() {
+            python -c "import pymysql; pymysql.connect(host='127.0.0.1', port=$1, user='root', password='test').cursor().execute('CREATE DATABASE blank CHARACTER SET utf8mb4 COLLATE utf8mb4_bin')"
+            EAVEKIT_TEST_DB="mysql+pymysql://root:test@127.0.0.1:$1/blank?charset=utf8mb4" pytest -q -p no:cacheprovider
+          }
+          try 3306 > mysql.txt 2>&1 & one=$!
+          try 3307 > mariadb.txt 2>&1 & two=$!
+          bad=0; wait $one || bad=1; wait $two || bad=1
+          tail -n 60 mysql.txt mariadb.txt; exit $bad
       - name: 前端
         if: hashFiles('web/package.json') != ''
         run: node --test

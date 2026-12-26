@@ -19,6 +19,16 @@ jobs:
         env: { POSTGRES_PASSWORD: test, POSTGRES_DB: empty }
         ports: ['5432:5432']
         options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+      mysql:
+        image: mysql:8.4
+        env: { MYSQL_ROOT_PASSWORD: test }
+        ports: ['3306:3306']
+        options: --health-cmd "mysqladmin ping -h 127.0.0.1 -ptest" --health-interval 2s --health-retries 60
+      mariadb:
+        image: mariadb:11.8
+        env: { MARIADB_ROOT_PASSWORD: test }
+        ports: ['3307:3306']
+        options: --health-cmd "healthcheck.sh --connect --innodb_initialized" --health-interval 2s --health-retries 60
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
@@ -32,7 +42,17 @@ jobs:
       - run: ruff check .
       - run: pytest -q
       - name: 同一套测试换成 PostgreSQL
-        run: pytest -q tests/test_kit.py tests/test_abilities.py tests/test_jobs.py tests/test_declare.py tests/test_live.py tests/test_tolerate.py
+        run: pytest -q tests/test_sql.py tests/test_cache.py tests/test_report.py tests/test_kit.py tests/test_abilities.py tests/test_jobs.py tests/test_declare.py tests/test_live.py tests/test_tolerate.py
         env: { EAVEKIT_TEST_DB: postgresql+psycopg://postgres:test@127.0.0.1/empty }
+      - name: 再换成 MySQL 和 MariaDB
+        run: |
+          try() {
+            python -c "import pymysql; pymysql.connect(host='127.0.0.1', port=$1, user='root', password='test').cursor().execute('CREATE DATABASE blank CHARACTER SET utf8mb4 COLLATE utf8mb4_bin')"
+            EAVEKIT_TEST_DB="mysql+pymysql://root:test@127.0.0.1:$1/blank?charset=utf8mb4" pytest -q -p no:cacheprovider tests/test_sql.py tests/test_cache.py tests/test_report.py tests/test_kit.py tests/test_abilities.py tests/test_jobs.py tests/test_declare.py tests/test_live.py tests/test_tolerate.py
+          }
+          try 3306 > mysql.txt 2>&1 & one=$!
+          try 3307 > mariadb.txt 2>&1 & two=$!
+          bad=0; wait $one || bad=1; wait $two || bad=1
+          tail -n 60 mysql.txt mariadb.txt; exit $bad
       - run: node --test
         working-directory: web

@@ -11,19 +11,19 @@ from sqlalchemy import Column, Integer, MetaData, Table, create_engine, func, in
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import QueuePool
 
-from eavekit import Host, Kit, KitError, Plugin, Refuse, Task
+from eavekit import Host, Kit, KitError, Plugin, Refuse, Task, fit
 
 PG = os.environ.get("EAVEKIT_TEST_DB")
 meta = MetaData()
-rows = Table("rows", meta, Column("id", Integer, primary_key=True))
+rows = Table("ear_rows", meta, Column("id", Integer, primary_key=True))
 
 
 class Site(Host):
     def __init__(self, tmp_path):
         # 只有一个连接：提交后的事要是没等连接还掉就开始，会卡住
-        self.eng = create_engine(PG or f"sqlite:///{tmp_path}/t.db", poolclass=QueuePool, pool_size=1, max_overflow=0, pool_timeout=3)
+        self.eng = fit(create_engine(PG or f"sqlite:///{tmp_path}/t.db", poolclass=QueuePool, pool_size=1, max_overflow=0, pool_timeout=3))
         with self.eng.begin() as c:
-            c.execute(text("DROP TABLE IF EXISTS rows"))
+            c.execute(text("DROP TABLE IF EXISTS ear_rows"))
             meta.create_all(c)
 
     def engine(self):

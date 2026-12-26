@@ -8,15 +8,19 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 from typing import Any
 
-from sqlalchemy import Column, DateTime, MetaData, String, Table, event, func, insert, inspect, select, text
-from sqlalchemy.engine import Connection, Engine
+from sqlalchemy import Column, DateTime, MetaData, String, Table, func, insert, inspect, select, text
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateColumn
 
+from . import sql
 from .errors import KitError
 from .plugin import Migration, Plugin
 
+on_sqlite = sql.fit  # 老名字，有的站点从这里引
+
 log = logging.getLogger("eavekit")
+YEAR = 31536000  # 秒
 LOCK = 0x65617665  # 升级时拿的锁，换了数就挡不住还在用旧版框架的进程
 
 meta = MetaData()
@@ -89,33 +93,19 @@ def pending(now: Now, plugins: Sequence[Plugin], extra: Collection[MetaData]) ->
     return out + [f"没做步骤 {k}" for p in plugins for m in p.migrations if (k := f"{p.name}:{m.key}") not in now.done]
 
 
-def on_sqlite(engine: Engine) -> Engine:
-    """用 SQLite 的站点建好 engine 马上调一次。Python 自带的驱动不先开事务就建保存点，
-    不接上的话，kit.ask、kit.slot 里写过的，外面整个撤回以后还在。别的数据库原样返回。"""
-    if engine.dialect.name == "sqlite":
-        @event.listens_for(engine, "connect")
-        def connect(conn: Any, _: Any) -> None:
-            conn.isolation_level = None  # 不让驱动自己决定什么时候开事务
-
-        @event.listens_for(engine, "begin")
-        def begin(conn: Connection) -> None:
-            conn.exec_driver_sql("BEGIN")
-    return engine
-
-
 def _warn_sqlite(engine: Engine) -> None:
     if engine.dialect.name == "sqlite":
         with engine.begin() as conn:
             if not getattr(conn.connection.dbapi_connection, "in_transaction", True):
-                log.warning("SQLite 没有接上事务，保存点撤不干净。建 engine 时写成 on_sqlite(create_engine(...))，正式用的站点建议用 PostgreSQL")
+                log.warning("SQLite 没有接上事务，保存点撤不干净。建 engine 时写成 fit(create_engine(...))，正式用的站点建议用 PostgreSQL")
 
 
 @contextmanager
 def _alone(engine: Engine) -> Iterator[None]:
-    """同一时间只让一个进程升级，后来的等前面的做完。只有 PostgreSQL 拿得到这种锁。
+    """同一时间只让一个进程升级，后来的等前面的做完。SQLite 没有这种锁。
 
-    锁跟着另一条连接上一个一直开着的事务走，不占站点的连接池，进程断了锁自己就没了。"""
-    if engine.dialect.name != "postgresql":
+    锁跟着另一条一直开着的连接走，不占站点的连接池，进程断了锁自己就没了。"""
+    if engine.dialect.name != "postgresql" and not sql.is_mysql(engine):
         yield
         return
     pool = engine.pool.recreate()  # 照样子另起一个池子，连接的方式和站点的一样
@@ -123,13 +113,11 @@ def _alone(engine: Engine) -> Iterator[None]:
         conn = pool.connect()
         try:
             cur = conn.cursor()
-            cur.execute("BEGIN")  # engine 设成自动提交的，不写这句锁会马上放掉
-            for limit in ("idle_in_transaction_session_timeout", "lock_timeout", "statement_timeout"):
-                cur.execute(f"SET LOCAL {limit} = 0")  # 步骤做得再久，也不能被库断开连接、丢了锁
-            cur.execute(f"SELECT pg_try_advisory_xact_lock({LOCK})")
+            now, wait = _mysql_lock(cur) if sql.is_mysql(engine) else _pg_lock(cur)
+            cur.execute(now)
             if not cur.fetchone()[0]:
                 log.info("另一个进程正在升级数据库，等它做完")
-                cur.execute(f"SELECT pg_advisory_xact_lock({LOCK})")
+                cur.execute(wait)
             yield
         finally:
             conn.invalidate()  # 断开，锁跟着放掉
@@ -137,10 +125,25 @@ def _alone(engine: Engine) -> Iterator[None]:
         pool.dispose()
 
 
+def _pg_lock(cur: Any) -> tuple[str, str]:
+    """马上试一次的，和一直等的。"""
+    cur.execute("BEGIN")  # engine 设成自动提交的，不写这句锁会马上放掉
+    for limit in ("idle_in_transaction_session_timeout", "lock_timeout", "statement_timeout"):
+        cur.execute(f"SET LOCAL {limit} = 0")  # 步骤做得再久，也不能被库断开连接、丢了锁
+    return f"SELECT pg_try_advisory_xact_lock({LOCK})", f"SELECT pg_advisory_xact_lock({LOCK})"
+
+
+def _mysql_lock(cur: Any) -> tuple[str, str]:
+    cur.execute(f"SET SESSION wait_timeout = {YEAR}")  # 同上，闲着也不能被断开
+    name = "CONCAT('eavekit ', LEFT(SHA2(DATABASE(), 256), 40))"  # 这种锁整台服务器共用，要分清是哪个库
+    return f"SELECT GET_LOCK({name}, 0)", f"SELECT GET_LOCK({name}, {YEAR})"
+
+
 def upgrade(engine: Engine, plugins: Sequence[Plugin], extra: Collection[MetaData], start: bool, failed: Callable[[Plugin, Exception], None] | None = None,
             skip: Container[str] = ()) -> None:
     """给了 failed，一个插件的升级没成就告诉它，接着做别的；不给就直接抛错。skip 随时可能变多，在里面的不做。"""
     _warn_sqlite(engine)
+    sql.ready(engine)
     with _alone(engine):
         _upgrade(engine, plugins, extra, start, failed, skip)
 
@@ -148,7 +151,7 @@ def upgrade(engine: Engine, plugins: Sequence[Plugin], extra: Collection[MetaDat
 def _upgrade(engine: Engine, plugins: Sequence[Plugin], extra: Collection[MetaData], start: bool, failed: Callable[[Plugin, Exception], None] | None,
              skip: Container[str]) -> None:
     now = look(engine, plugins, extra)
-    for m in (meta, *extra):
+    for m in (meta, *([sql.locks_meta] if sql.is_mysql(engine) else []), *extra):
         if any(t.name not in now.tables for t in m.tables.values()):
             m.create_all(engine)
     bad = set[str]()

@@ -238,7 +238,7 @@ with kit.host.session() as db:
 def test_no_at_no_table(site):
     kit = Kit(site, [make("p", tasks=(Task("早报", print),))])
     kit.prepare()
-    assert kit.tables == ["plugin_migrations"]
+    assert [t for t in kit.tables if t != "plugin_locks"] == ["plugin_migrations"]
     for wrong in ("8:00", "24:00", "08:60", "早上"):
         with pytest.raises(KitError, match="08:00"):
             Kit(site, [make("p", tasks=(Task("早报", print, at=wrong),))])

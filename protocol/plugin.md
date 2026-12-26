@@ -156,8 +156,36 @@ suggests = ("eavekit/eavekit-plugin-mail >=0.2,<0.3",)     # 没装也能用
 - **两个里总要调一个**。`kit.start()` 自己不查数据库升级过没有。
 - `kit.plan()` 只读地列出这次会建什么、加什么、跑哪些步骤，升级前先看。
 - 站点自己的升级工具要跳过 `kit.tables` 里的表，里面也有框架自己的 `plugin_migrations` 和 `plugin_tasks`。
-- 用 SQLite 的站点，建好连接后包一层 `on_sqlite(engine)`，不然升级步骤失败时撤不回来。
-- 用 PostgreSQL 时，两个进程同时升级，后来的等着。
+- 站点建好 engine 马上包一层 `fit(engine)`，哪种数据库都一样写。没包的，SQLite 上升级步骤失败时撤不回来，MySQL 上不让启动。
+- 两个进程同时升级，后来的等着。只有 SQLite 没有这种锁。
+
+### 哪几种数据库（试用）
+
+SQLite、PostgreSQL、MySQL 8.4 以上、MariaDB 10.11 以上。站点选用哪一种，插件都要能装，所以插件**不自己认数据库、不自己建连接**，写法不一样的地方用 `eavekit.sql`：
+
+| 要做什么 | 怎么写 |
+|---|---|
+| 同时来几个，排着队做 | `sql.lock(db, "短名 编号")`，先拿锁再读，提交或撤回时自己放开 |
+| 没有才加 | `sql.add(db, 表, {...}, {...})`，返回真加了几行 |
+| 没有就加，有就改 | `sql.put(db, 表, {...}, set=["列"], plus=["累加的列"])` |
+| 自己编号的长整数主键 | `Column("id", sql.BigId, primary_key=True)` |
+
+别的照着这几条写，四种就都能用：
+
+- 做主键、唯一或索引的文字列要写长度，`String(200)`，不能是 `Text`。`Text` 和 `LargeBinary` 多长都行，框架建表时会选够大的。
+- `Text` 列不写 `server_default`，后加的就写成可空。
+- 时间存毫秒整数最省事。用 `DateTime(timezone=True)` 的，写进去先换成世界时；除了 PostgreSQL，读出来都不带时区，当世界时看。
+- 表里的内容不该进备份的，例如当天就删的标记，PostgreSQL 改成 `UNLOGGED`，MySQL、MariaDB 把表的说明写成 `不进备份`。
+- 空的排最后，写 `order_by(列.is_(None), 列.desc())`，不用 `nulls_last()`。
+- 不用 `RETURNING`。要「拿一次就没了」的，先查出来再删，看 `rowcount` 是不是 1。
+- 删或改一张表时，条件里的子查询不能直接查这张表，也不能带 `LIMIT`，先查出编号再动手。
+- 有上下级外键的，先删下级。
+- 手写的 SQL 里，和关键字同名的列（`key`、`rows` 这类）三种引号写法不一样，用 SQLAlchemy 的表对象写。
+- 某种数据库独有的本事，例如全文索引，可以认出来再用，但没有它的时候功能要照样能用，只是慢一点。
+
+**MySQL、MariaDB 改表结构撤不回来**：升级步骤做到一半失败，前面改过的已经留在库里。所以升级前一定先备份；步骤要能从头再跑一遍，先看列、索引在不在再动手。
+
+站点用 MySQL、MariaDB 时，建库要写 `CHARACTER SET utf8mb4 COLLATE utf8mb4_bin`，分得清大小写，也存得下表情。写错了启动时报错。
 
 ### 好退回、不留垃圾（草稿）
 

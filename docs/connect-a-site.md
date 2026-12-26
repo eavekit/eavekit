@@ -26,10 +26,10 @@ from fastapi import Body, Depends, FastAPI, Header, HTTPException
 from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine, insert, select
 from sqlalchemy.orm import Session
 
-from eavekit import Host, Kit, on_sqlite
+from eavekit import Host, Kit, fit
 
 log = logging.getLogger(__name__)
-engine = on_sqlite(create_engine("sqlite:///shop.db"))
+engine = fit(create_engine("sqlite:///shop.db"))
 mine = MetaData()
 accounts = Table("accounts", mine, Column("id", Integer, primary_key=True), Column("key", String(40), unique=True),
                  Column("perms", String(200), nullable=False, server_default=""))
@@ -79,7 +79,8 @@ class Shop(Host):
 - `db()` 和 `user()` 要用**同一个**取会话的函数，这里都是 `one_db`。不然一个请求占两个连接，人一多就互相等。
 - `user()` 给出的对象要有 `id`，是不会变的整数。其余的插件不碰，原样传回 `can`。
 - `setting()` 只读内存。它随时会被调，不能在里面连数据库。
-- 用 SQLite 的，`create_engine` 外面包一层 `on_sqlite`，不然做到一半的事撤不干净。用 PostgreSQL 的不用。
+- `create_engine` 外面包一层 `fit`，不然 SQLite 做到一半的事撤不干净，MySQL 不让启动。
+- 用 MySQL、MariaDB 的，建库时写 `CHARACTER SET utf8mb4 COLLATE utf8mb4_bin`，地址写成 `mysql+pymysql://用户:密码@地址/库名?charset=utf8mb4`，要装 `pymysql`。
 - 前面有反向代理的，改写 `client_ip`，不然所有人看起来都从同一个地址来。
 - 服务器时区和站点不同的，改写 `now`，不然「每天早上八点」会跑在别的钟点。
 

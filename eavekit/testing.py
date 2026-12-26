@@ -12,7 +12,8 @@
         assert lab.client("").post("/notes").status_code == 403
         assert lab.client("notes:edit").post("/notes", json={"text": "x"}).status_code == 200
 
-默认用 SQLite；环境变量 EAVEKIT_TEST_DB 指到 PostgreSQL 的空库就换成它，会清空那个库的 public。
+默认用 SQLite；环境变量 EAVEKIT_TEST_DB 指到 PostgreSQL、MySQL 或 MariaDB 的空库就换成它，会清空那个库。
+自己建 engine 的测试，开头调 wipe(engine) 清空。
 """
 
 import os
@@ -24,7 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import QueuePool
@@ -33,7 +34,7 @@ from .errors import KitError
 from .host import Host, Person, unsaved
 from .kit import Kit
 from .plugin import Plugin
-from .tables import on_sqlite
+from .sql import fit, wipe
 
 
 @dataclass(frozen=True)
@@ -60,11 +61,8 @@ class Site(Host):
         self.verified = True  # 改成假，step_up 就不放行
         self.clock: datetime | None = None  # 写上就停在这个时候，要带时区
         url = os.environ.get("EAVEKIT_TEST_DB") or f"sqlite:///{self.folder / 'test.db'}"
-        self._engine = on_sqlite(create_engine(url, poolclass=QueuePool, pool_size=1, max_overflow=0, pool_timeout=3))
-        if self._engine.dialect.name == "postgresql":
-            with self._engine.begin() as c:
-                c.execute(text("DROP SCHEMA public CASCADE"))
-                c.execute(text("CREATE SCHEMA public"))
+        self._engine = fit(create_engine(url, poolclass=QueuePool, pool_size=1, max_overflow=0, pool_timeout=3))
+        wipe(self._engine)
 
     def engine(self) -> Engine:
         return self._engine

@@ -6,6 +6,9 @@ python tools/together.py --only mail,alerts      只跑这几个，别的照样�
 python tools/together.py --pg postgresql+psycopg://postgres@127.0.0.1:5432
                                                  再用 PostgreSQL 跑一遍。要能建库，每个插件一个 eavekit_try_名字，每次删掉重建
 
+python tools/together.py --mysql mysql+pymysql://root:密码@127.0.0.1:3306
+                                                 同上，MySQL。MariaDB 写 --maria，两个能一起写
+
 要 gh（登录过）、git、node、npm。日志在 --logs 写的文件夹，不写就放临时文件夹。有一个没过，退出码就是 1。
 """
 
@@ -27,9 +30,10 @@ CACHE = Path.home() / ".cache/eavekit-together"
 MAKE = """
 import sys
 from sqlalchemy import create_engine, text
-with create_engine(sys.argv[1] + "/postgres", isolation_level="AUTOCOMMIT").connect() as c:
-    c.execute(text(f'DROP DATABASE IF EXISTS "{sys.argv[2]}" WITH (FORCE)'))
-    c.execute(text(f'CREATE DATABASE "{sys.argv[2]}"'))
+pg = sys.argv[1].startswith("postgresql")
+with create_engine(sys.argv[1] + ("/postgres" if pg else "/"), isolation_level="AUTOCOMMIT").connect() as c:
+    c.execute(text(f"DROP DATABASE IF EXISTS {sys.argv[2]}" + (" WITH (FORCE)" if pg else "")))
+    c.execute(text(f"CREATE DATABASE {sys.argv[2]}" + ("" if pg else " CHARACTER SET utf8mb4 COLLATE utf8mb4_bin")))
 """
 
 
@@ -69,13 +73,13 @@ def env(home: Path, sunlatch: Path, plugins: list[Path]) -> Path:
     return python
 
 
-def ways(python: Path, repo: Path, pg: str, vue: Path) -> list[tuple]:
+def ways(python: Path, repo: Path, others: dict[str, str], vue: Path) -> list[tuple]:
     """一个插件要跑哪几遍：(名字, 哪一遍, 命令, 在哪跑, 环境变量)。"""
     name, tests = repo.name.removeprefix(HEAD), [str(python), "-m", "pytest", "-q", "-p", "no:cacheprovider"]
     out = [(name, "SQLite", tests, repo, {})]
-    if pg:
-        run(python, "-c", MAKE, pg, f"eavekit_try_{name}")
-        out.append((name, "PostgreSQL", tests, repo, {"EAVEKIT_TEST_DB": f"{pg}/eavekit_try_{name}"}))
+    for kind, url in others.items():
+        run(python, "-c", MAKE, url, f"eavekit_try_{name}")
+        out.append((name, kind, tests, repo, {"EAVEKIT_TEST_DB": f"{url}/eavekit_try_{name}{'' if kind == 'PostgreSQL' else '?charset=utf8mb4'}"}))
     if (repo / "web/package.json").exists():
         out.append((name, "前端", ["node", "--test"], repo / "web", {}))
         out.append((name, "认前端", ["node", str(ROOT / "tools/front.mjs"), str(repo / "web"), str(vue)], repo / "web", {}))
@@ -105,6 +109,8 @@ def main() -> int:
     parser.add_argument("--here", type=Path)
     parser.add_argument("--only", default="")
     parser.add_argument("--pg", default="")
+    parser.add_argument("--mysql", default="")
+    parser.add_argument("--maria", default="")
     parser.add_argument("--logs", type=Path)
     parser.add_argument("--jobs", type=int, default=min(os.cpu_count() or 2, 4), help="同时跑几个")
     args = parser.parse_args()
@@ -114,13 +120,14 @@ def main() -> int:
     only = {x for x in args.only.split(",") if x} or names
     if not repos or only - names:
         parser.error(f"{folder} 里没有 {'、'.join(sorted(only - names)) or '插件'}")
+    others = {k: v.rstrip("/") for k, v in (("PostgreSQL", args.pg), ("MySQL", args.mysql), ("MariaDB", args.maria)) if v}
     logs = (args.logs or Path(tempfile.mkdtemp(prefix="eavekit-together-"))).resolve()
     logs.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as temp:
         python = env(Path(temp) / "all", folder / "sunlatch", repos)
         alone = {n: env(Path(temp) / n, folder / "sunlatch", [folder / f"{HEAD}{n}"]) for n in ALONE if n in only}
         run("npm", "install", "--silent", "--no-audit", "--no-fund", "--prefix", temp, "vue@3")
-        jobs = [x for r in repos if (n := r.name.removeprefix(HEAD)) in only for x in ways(alone.get(n, python), r, args.pg.rstrip("/"), Path(temp))]
+        jobs = [x for r in repos if (n := r.name.removeprefix(HEAD)) in only for x in ways(alone.get(n, python), r, others, Path(temp))]
         jobs.sort(key=lambda x: x[0] not in ALONE)  # 这几个最慢，先跑
         with ThreadPoolExecutor(args.jobs) as pool:
             failed = list(pool.map(lambda x: test(logs, *x), jobs)).count(False)

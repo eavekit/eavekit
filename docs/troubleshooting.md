@@ -83,6 +83,9 @@
 |---|---|
 | `还有没提交的改动就去等外面` | 只有测试用的假站点会报。先 `db.commit()`，再 `host.release(db)` |
 | `数据库还没升级，先运行升级命令：…` | 后面列着差什么。跑一遍 `kit.prepare()` |
+| `用 MySQL、MariaDB 的站点，建 engine 时要写成 fit(create_engine(...))` | 照写。`from eavekit import fit` |
+| `数据库的文字规则是 …，存不全或者分不清大小写` | 重新建一个空库：`CREATE DATABASE 名字 CHARACTER SET utf8mb4 COLLATE utf8mb4_bin`。已经有数据的，先备份再转 |
+| `… 有一行存不进去：…` | `sql.add` 报的，后半句是数据库的原话，多半是太长或者缺了一列 |
 | `… 是后加的列，要可空或带 server_default` | 老表里已经有数据，新列得有个说法。两样选一样 |
 | `QueuePool limit … reached` | 一个请求占了两个连接。站点看 `db()` 和 `user()` 是不是用了同一个取会话的函数，插件看接口里有没有又开 `host.session()` |
 
@@ -99,7 +102,7 @@
 | `设置 … 的值 … 看不懂或不合要求，当作 …` | 存着的转不成声明的类型，或不在范围里。用默认值顶上，开关一律当关 |
 | `插件 … 要听 …，但插件 … 没有装` | 对方没装，这件事不会来。写错名字也会这样，看一眼 |
 | `插件 … 的 polls 或 large_bodies 写了没有的地址` | 地址写错了，日志和大小限制不会照它做 |
-| `SQLite 没有接上事务` | 建 engine 时写成 `on_sqlite(create_engine(...))` |
+| `SQLite 没有接上事务` | 建 engine 时写成 `fit(create_engine(...))` |
 | `补上了列 …，但唯一、索引和外键不会跟着补` | 写一个 `Migration` 补上 |
 | `还有没提交的改动，数据库连接没有还回去` | 先 `db.commit()`，再 `host.release(db)` |
 | `提交后的事 … 做了 … 秒` | 后面的都在等它，久的改用定时任务 |
