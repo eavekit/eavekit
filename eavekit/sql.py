@@ -21,6 +21,7 @@ from .errors import KitError
 
 BigId = BigInteger().with_variant(Integer, "sqlite")  # 会自己编号的长整数主键。SQLite 只有 INTEGER 的主键会编号
 SLOTS = 4096  # MySQL 的锁分到这么多格，表最多这么多行
+MARK = "eavekit_test"  # 有这张表的才是测试用的库，wipe 才肯清
 SAME = 1062  # MySQL 的“已经有了”
 
 locks_meta = MetaData()  # 只有 MySQL、MariaDB 才建
@@ -152,16 +153,26 @@ def put(db: Session, table: Table, row: Mapping[str, Any], set: Collection[str] 
 
 
 def wipe(engine: Engine) -> None:
-    """把这个库清空，只给测试用。SQLite 换个文件就行，不用它。"""
-    if engine.dialect.name == "postgresql":
-        with engine.begin() as c:
+    """把这个库清空，只给测试用。SQLite 换个文件就行，不用它。
+
+    清过的库留一张记号表。下次来，库是空的或者有这张表才清，不然报错：地址写错一个字，正式的库也不会被清掉。"""
+    if engine.dialect.name != "postgresql" and not is_mysql(engine):
+        return
+    with engine.begin() as c:
+        look, schema = inspect(c), "public" if engine.dialect.name == "postgresql" else None
+        have = [*look.get_table_names(schema), *look.get_view_names(schema)]
+        if have and MARK not in have:
+            raise KitError(f"测试要清空数据库 {engine.url.database}，可里面有 {len(have)} 张不是测试建的表，没有动它。检查 EAVEKIT_TEST_DB 是不是写错了，要指到专门测试用的空库")
+        if engine.dialect.name == "postgresql":
             c.execute(text("DROP SCHEMA public CASCADE"))
             c.execute(text("CREATE SCHEMA public"))
-    elif is_mysql(engine):
-        with engine.connect() as c:
-            quote = engine.dialect.identifier_preparer.quote
-            c.execute(text("SET FOREIGN_KEY_CHECKS = 0"))
-            for name in inspect(c).get_table_names():
+            c.execute(text(f"CREATE TABLE public.{MARK} (id INTEGER)"))
+            return
+        # 建表删表撤不回来，所以记号先放上、一直留着，断在半路下次也认得
+        c.execute(text(f"CREATE TABLE IF NOT EXISTS {MARK} (id INTEGER)"))
+        quote = engine.dialect.identifier_preparer.quote
+        c.execute(text("SET FOREIGN_KEY_CHECKS = 0"))
+        for name in look.get_table_names():
+            if name != MARK:
                 c.execute(text(f"DROP TABLE {quote(name)}"))
-            c.execute(text("SET FOREIGN_KEY_CHECKS = 1"))
-            c.commit()
+        c.execute(text("SET FOREIGN_KEY_CHECKS = 1"))

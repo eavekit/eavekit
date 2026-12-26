@@ -6,7 +6,7 @@ import time
 from datetime import UTC, datetime
 
 import pytest
-from sqlalchemy import Column, DateTime, Integer, LargeBinary, MetaData, String, Table, Text, create_engine, func, select, text
+from sqlalchemy import Column, DateTime, Integer, LargeBinary, MetaData, String, Table, Text, create_engine, func, inspect, select, text
 from sqlalchemy.orm import Session
 
 from eavekit import Kit, KitError, Plugin, fit, sql, testing
@@ -160,3 +160,23 @@ def test_old_names_still_work():
     from eavekit import fit, on_sqlite, tables
 
     assert on_sqlite is fit and tables.on_sqlite is fit
+
+
+@pytest.mark.skipif(not OTHER, reason="SQLite 换个文件就行，不用清")
+def test_wipe_only_what_tests_made(engine, tmp_path):
+    """地址写错一个字，也不能把正式的库清掉。"""
+    with engine.begin() as c:
+        c.execute(text(f"DROP TABLE {sql.MARK}"))
+        c.execute(text("CREATE TABLE users_real (id INTEGER)"))
+    try:
+        with pytest.raises(KitError, match=f"{engine.url.database}，可里面有 .* 张"):
+            sql.wipe(engine)
+        with pytest.raises(KitError, match="没有动它"):
+            testing.Site(tmp_path)
+        assert {"users_real", count.name} <= set(inspect(engine).get_table_names())
+    finally:
+        with engine.begin() as c:
+            c.execute(text(f"CREATE TABLE {sql.MARK} (id INTEGER)"))
+    sql.wipe(engine)
+    sql.wipe(engine)
+    assert inspect(engine).get_table_names() == [sql.MARK]

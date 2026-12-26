@@ -669,7 +669,7 @@ class Kit:
         """数据库现在的样子：每个插件的表多大、升级到哪、连接够不够。只读。给后台页面和告警用，别每个请求都调。"""
         engine = self.host.engine()
         now = tables.look(engine, self.plugins, self._extra)
-        whose = {t: "eavekit" for m in (tables.meta, sql.locks_meta, tables.clock_meta) for t in m.tables}
+        whose = {t: "eavekit" for m in (tables.meta, sql.locks_meta, tables.clock_meta) for t in m.tables} | {sql.MARK: "eavekit"}
         whose |= {t: p.name for p in self._every if p.metadata is not None for t in p.metadata.tables}
         with engine.connect() as conn:
             kind, version, size, used, most = report.about(conn)

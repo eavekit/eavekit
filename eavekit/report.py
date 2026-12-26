@@ -63,9 +63,10 @@ def sizes(conn: Connection) -> Sizes:
 def about(conn: Connection) -> tuple[str, str, int | None, int | None, int | None]:
     """哪种、哪一版、整个库多大、连着几条、最多几条。平时用的账号就看得到，不用另外给权限。"""
     if conn.dialect.name == "postgresql":
+        # 不从 pg_stat_activity 数：普通账号看不到别人的连接是哪一类，会数少
         version, size, used, most = conn.execute(text(
             "SELECT current_setting('server_version'), pg_database_size(current_database()),"
-            " (SELECT count(*) FROM pg_stat_activity WHERE backend_type = 'client backend'),"
+            " (SELECT sum(numbackends)::int FROM pg_stat_database),"
             " current_setting('max_connections')::int - current_setting('superuser_reserved_connections')::int")).one()
         # 给这个账号单独定了上限的，按它算
         mine, limit = conn.execute(text(

@@ -85,6 +85,7 @@
 | `数据库还没升级，先运行升级命令：…` | 后面列着差什么。跑一遍 `kit.prepare()` |
 | `用 MySQL、MariaDB 的站点，建 engine 时要写成 fit(create_engine(...))` | 照写。`from eavekit import fit` |
 | `数据库的文字规则是 …，存不全或者分不清大小写` | 重新建一个空库：`CREATE DATABASE 名字 CHARACTER SET utf8mb4 COLLATE utf8mb4_bin`。已经有数据的，先备份再转 |
+| `测试要清空数据库 …，可里面有 … 张不是测试建的表，没有动它…` | 多半是 `EAVEKIT_TEST_DB` 写错了，指到了正式的库，改成专门测试用的。真是以前测试留下的，自己删掉那个库重建一次 |
 | `… 有一行存不进去：…` | `sql.add` 报的，后半句是数据库的原话，多半是太长或者缺了一列 |
 | `… 是后加的列，要可空或带 server_default` | 老表里已经有数据，新列得有个说法。两样选一样 |
 | `QueuePool limit … reached` | 一个请求占了两个连接。站点看 `db()` 和 `user()` 是不是用了同一个取会话的函数，插件看接口里有没有又开 `host.session()` |

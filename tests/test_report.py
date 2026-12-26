@@ -1,7 +1,12 @@
-from sqlalchemy import Column, Integer, MetaData, String, Table, text
+import os
 
-from eavekit import Kit, Migration, Plugin, testing
+import pytest
+from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine, text
+
+from eavekit import Kit, Migration, Plugin, report, sql, testing
 from eavekit.report import Database
+
+OTHER = os.environ.get("EAVEKIT_TEST_DB", "")
 
 
 def test_who_has_what(tmp_path):
@@ -26,7 +31,7 @@ def test_who_has_what(tmp_path):
     got = kit.database()
     assert got.kind in ("SQLite", "PostgreSQL", "MySQL", "MariaDB") and got.version[0].isdigit() and got.size > 0
     whose = {t.name: t.plugin for t in got.tables}
-    assert whose.pop("plugin_locks", "eavekit") == "eavekit"
+    assert whose.pop("plugin_locks", "eavekit") == whose.pop(sql.MARK, "eavekit") == "eavekit"
     assert whose == {"plugin_migrations": "eavekit", "box_things": "box", "left_over": ""}
     assert next(t.rows for t in got.tables if t.plugin == "box") == 50
     assert got.done == {"box": ["one"]} and got.pending == []
@@ -35,6 +40,29 @@ def test_who_has_what(tmp_path):
     else:
         assert 1 <= got.used < got.most
     site.engine().dispose()
+
+
+@pytest.mark.skipif(not OTHER.startswith("postgresql"), reason="只有 PostgreSQL 的普通账号看不全别人的连接")
+def test_plain_account_counts_everyone():
+    """站点平时用的不是管理员，也要数得到别人占着的连接。"""
+    boss = create_engine(OTHER, pool_size=6)
+    with boss.begin() as c:
+        c.execute(text("DROP ROLE IF EXISTS eavekit_plain"))
+        c.execute(text("CREATE ROLE eavekit_plain LOGIN PASSWORD 'plain'"))
+    plain, held = create_engine(boss.url.set(username="eavekit_plain", password="plain")), [boss.connect() for _ in range(5)]
+    try:
+        for c in held:
+            c.execute(text("SELECT 1"))
+        with plain.connect() as c:
+            _, _, _, used, most = report.about(c)
+        assert 6 <= used < most
+    finally:
+        for c in held:
+            c.close()
+        plain.dispose()
+        with boss.begin() as c:
+            c.execute(text("DROP ROLE eavekit_plain"))
+        boss.dispose()
 
 
 def test_tight():

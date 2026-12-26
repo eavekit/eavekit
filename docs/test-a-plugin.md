@@ -14,6 +14,8 @@ EAVEKIT_TEST_DB=postgresql+psycopg://用户:密码@127.0.0.1/空库 pytest
 EAVEKIT_TEST_DB="mysql+pymysql://用户:密码@127.0.0.1/空库?charset=utf8mb4" pytest   # MariaDB 也这样写
 ```
 
+清过的库会留一张记号表 `eavekit_test`。库里有别的表、又没有这张的，一律不清，直接报错，地址写错了也碰不到正式的数据。以前测试用过的库会报这个错，删掉重建一次就好。
+
 ## 现成的假站点
 
 `eavekit.testing` 只在测试里用，要装 `httpx`。`lab` 建好表、启动插件，用完关掉：

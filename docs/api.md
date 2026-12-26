@@ -198,7 +198,7 @@ from eavekit import check, icon, report, sql, testing
 | `put(db, table, row, set=(), plus=(), key=())` | 没有就加，有就改：`set` 换成新的，`plus` 往上累加。`key` 不写就是主键 |
 | `BigId` | 会自己编号的长整数主键 |
 | `is_mysql(db)` | 是不是 MySQL 或 MariaDB，实在绕不开时才用 |
-| `wipe(engine)` | 清空这个库，只在测试里用 |
+| `wipe(engine)` | 清空这个库，只在测试里用。清过的留一张记号表 `eavekit_test`；里面有别的表、又没有记号的不清，报 `KitError` |
 
 ## cache
 
