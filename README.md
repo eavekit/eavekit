@@ -39,6 +39,17 @@ app.include_router(kit.router(), prefix="/api")
 
 忘了写谁能调这个接口？框架不让启动，还会说是哪一个。
 
+## 请进门
+
+安装包只在这里的 [Releases](https://github.com/eavekit/eavekit/releases)，下载以后核对哈希再装：
+
+```bash
+sha256sum -c --ignore-missing SHA256SUMS
+pip install ./eavekit-*.whl
+```
+
+PyPI 和 npm 上没有我们的包。那边要是有叫 `eavekit`、`eavekit-web`、`sunlatch` 或 `eavekit-某某` 的，都不是我们放的，别装。装插件也先装好框架，免得 `pip` 自己跑去 PyPI 找。
+
 ## 从哪进门
 
 | 你想 | 看这里 |
