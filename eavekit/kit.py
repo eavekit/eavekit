@@ -634,7 +634,7 @@ class Kit:
         bad: list[str] = []
 
         def failed(p: Plugin, e: Exception) -> None:
-            self._break(p, f"插件 {p.name} 的数据库升级没成：{type(e).__name__}", e)
+            self._break(p, f"插件 {p.name} 数据库升级失败：{type(e).__name__}", e)
             bad.append(p.name)
 
         tables.upgrade(engine or self.host.engine(), self.plugins, self._extra, start, failed if self.tolerate else None, self.broken)
@@ -649,7 +649,7 @@ class Kit:
         self.broken[p.name] = Broken(p, why)
         for other in self.plugins:
             if other.name not in self.broken and self._leans_on(other, p):
-                self._break(other, f"插件 {other.name} 要用 {p.name}，它没有启动")
+                self._break(other, f"插件 {other.name} 需要 {p.name}，但它未启动")
                 self.broken[other.name] = replace(self.broken[other.name], because=p.name)
 
     def _leans_on(self, p: Plugin, other: Plugin) -> bool:
@@ -688,9 +688,9 @@ class Kit:
         now = tables.look(self.host.engine(), self.plugins, self._extra)
         for p in self.plugins if self.tolerate else ():
             if p.name not in self.broken and (lack := tables.pending(now, [p], [])):
-                self._break(p, f"插件 {p.name} 的数据库还没升级：{'，'.join(lack)}")
+                self._break(p, f"插件 {p.name} 数据库尚未升级：{'，'.join(lack)}")
         if lack := tables.pending(now, [] if self.tolerate else self.plugins, self._extra):
-            raise KitError("数据库还没升级，先运行升级命令：" + "，".join(lack))
+            raise KitError("数据库尚未升级，请先运行升级命令：" + "，".join(lack))
 
     # ---------------- 运行 ----------------
 

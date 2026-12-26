@@ -71,10 +71,10 @@ def test_sent_both_ways(host, caplog):
 def test_suggested_ones(host, caplog):
     a = make("a", suggests=(f"{MAIL} >=0.3",))
     Kit(host, [a])
-    assert f"{MAIL} 没有装" in caplog.text
+    assert f"{MAIL} 未安装" in caplog.text
     caplog.clear()
     Kit(host, [a, make("mail", project=MAIL)])
-    assert "装着的是 0.2.0" in caplog.text
+    assert "已安装的是 0.2.0" in caplog.text
     caplog.clear()
     Kit(host, [a, make("mail", project=MAIL, version="0.3.1")])
     Kit(host, [a], replace={MAIL: "site"})

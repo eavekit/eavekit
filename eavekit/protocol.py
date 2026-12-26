@@ -8,7 +8,7 @@ from .errors import KitError
 from .plugin import Plugin
 
 log = logging.getLogger("eavekit")
-VERSION = "0.1.26"  # 框架自己的版本，和 pyproject.toml 一样，测试会核对
+VERSION = "0.1.27"  # 框架自己的版本，和 pyproject.toml 一样，测试会核对
 PROTOCOL = (0, 1)  # 0.x 还没稳定，小版本不同就当不兼容；1.0 起大版本变了才不兼容
 SLOTS = frozenset({"approvals.pending", "approvals.mine", "approvals.history", "project.tab", "monitor.queue", "monitor.checks", "menu.badge"})
 EVENTS = frozenset({"file.text", "file.replaced", "file.derived", "file.purged"})
@@ -67,7 +67,7 @@ def check(p: Plugin, forced: bool = False) -> bool:
         raise KitError(f"插件 {p.name} 的 protocol 要写成 0.1 这样，现在是 {p.protocol}") from None
     waived = major != PROTOCOL[0] or minor > PROTOCOL[1] or major == 0 and minor != PROTOCOL[1]
     if waived and not forced:
-        raise KitError(f"插件 {p.name} 要插件协议 {p.protocol}，框架现在是 {PROTOCOL[0]}.{PROTOCOL[1]}")
+        raise KitError(f"插件 {p.name} 需要插件协议 {p.protocol}，框架当前为 {PROTOCOL[0]}.{PROTOCOL[1]}")
     for kind, used, known in (("位置", p.slots, SLOTS), ("事件", p.on, EVENTS), ("提交后的事件", p.after, AFTER)):
         if wrong := [n for n in used if n not in known and not n.startswith(SITE) and (used is p.slots or "." not in n or n.split(".")[0] in COMMON)]:
             raise KitError(f"插件 {p.name} 用了不认识的{kind} {'、'.join(wrong)}")

@@ -128,7 +128,7 @@ def test_failed_upgrade_stops_only_that_one(host):
     kit = Kit(host, plugins, tolerate=True)
     with pytest.raises(KitError, match="没有全成：b"):  # 升级命令要看得出来
         kit.prepare()
-    assert set(kit.broken) == {"b", "c"} and "升级没成" in kit.broken["b"].why
+    assert set(kit.broken) == {"b", "c"} and "升级失败" in kit.broken["b"].why
     serve = Kit(host, plugins, tolerate=True)  # 另一个进程，自己看出来
     serve.check()
     serve.start()
@@ -142,7 +142,7 @@ def test_failed_upgrade_stops_only_that_one(host):
 
 def test_force_only_lets_versions_through(host):
     old = make("old", protocol="0.9", version="0.3.0")
-    with pytest.raises(KitError, match="要插件协议 0.9"):
+    with pytest.raises(KitError, match="需要插件协议 0.9"):
         Kit(host, [old])
     kit = Kit(host, [old], force={"old": f"0.3.0@{VERSION}"})
     assert names(kit) == ["old"] and kit.forced == {"old"}
@@ -254,7 +254,7 @@ def test_import_errors_can_be_skipped(host, tmp_path):
     with pytest.raises(KitError, match="heir_a 引用时出错"):
         Kit(host, site.read(file).plugins(tolerate=True), tolerate=True)
     file.write_text('[plugins.fine_a]\npath = "fine_a"\n[plugins.gone_a]\nversion = "1.0.0"\n')
-    with pytest.raises(KitError, match="gone_a 和配置文件写的对不上：gone_a 要 1.0.0，没有装"):
+    with pytest.raises(KitError, match="gone_a 和配置文件写的对不上：gone_a 需要 1.0.0，未安装"):
         Kit(host, site.read(file).plugins(tolerate=True), tolerate=True)
 
 
@@ -279,7 +279,7 @@ def test_odd_versions(host, version, fits):
     if fits:
         assert Kit(host, plugins).plugins
     else:
-        with pytest.raises(KitError, match="装着的是" if fits is False else "插件 m 的 version 不对"):
+        with pytest.raises(KitError, match="已安装的是" if fits is False else "插件 m 的 version 不对"):
             Kit(host, plugins)
 
 

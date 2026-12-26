@@ -195,7 +195,7 @@ class SiteFile:
     def _problem(self, w: Wanted) -> str:
         if w.path:
             return "" if (self.folder / w.path / "pyproject.toml").is_file() else f"{w.name} 的文件夹 {w.path} 里没有 pyproject.toml"
-        return "" if w.here == w.version else f"{w.name} 要 {w.version}，{f'装着的是 {w.here}' if w.here else '没有装'}"
+        return "" if w.here == w.version else f"{w.name} 需要 {w.version}，{f'已安装的是 {w.here}' if w.here else '未安装'}"
 
     def requirements(self) -> str:
         """给 pip --require-hashes 用的清单，只有写了版本的插件。别的依赖由站点自己的锁文件管。"""

@@ -59,14 +59,14 @@ def lacking(p: Plugin, plugins: Iterable[Plugin], replace: Mapping[str, str]) ->
         if instead == SITE:
             continue
         if instead not in by:
-            out.append(f"{instead} 没有装")
+            out.append(f"{instead} 未安装")
         elif instead == want.project:
             try:
                 fits = want.allows(by[instead].version)
             except ValueError:
                 fits = False
             if not fits:
-                out.append(f"要 {want}，装着的是 {by[instead].version or '没写版本的'}")
+                out.append(f"需要 {want}，已安装的是 {by[instead].version or '没写版本的'}")
     return out
 
 
@@ -98,7 +98,7 @@ def check(plugins: Iterable[Plugin], replace: Mapping[str, str], forced: Collect
                 raise KitError(f"插件 {by[instead].name} 的 version 不对：{e}", by[instead].name) from None
             if not fits:
                 if p.name not in forced:
-                    raise KitError(f"插件 {p.name} 要 {want}，装着的是 {by[instead].version}", p.name)
+                    raise KitError(f"插件 {p.name} 需要 {want}，已安装的是 {by[instead].version}", p.name)
                 if waived is not None:
                     waived.add(p.name)
             out[p.name].append(by[instead].name)
