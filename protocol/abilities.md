@@ -8,7 +8,7 @@
 
 | 能力 | 最少要有 | 说明 |
 |---|---|---|
-| `login` | `user(*权限)`、`short_user(*权限)`、`recent_user(*权限)`、`session(request)`、`sessions(db, user)`、`close(db, 会话)` | 谁登录了、在哪些设备上。`recent_user` 要刚验证过身份的才行，`session` 给出这个请求的会话编号、登录时间和方式，没有会话时是空。账号和「还能不能用」由站点回答，登录不自己判断。站点的 `Host.user` 直接转给它，别的插件不用知道登录是谁做的。只用 `recent_user` 的接口框架认不出来，要和 `host.user()` 一起写 |
+| `login` | `user(*权限)`、`short_user(*权限)`、`recent_user(*权限)`、`session(request)`、`sessions(db, user)`、`close(db, 会话)` | 谁登录了、在哪些设备上。`recent_user` 要刚验证过身份的才行，`session` 给出这个请求的会话编号、登录时间和方式，没有会话时是空。账号和「还能不能用」默认由登录插件管，站点把 `Host` 的 `person`、`people`、`can` 等转给它；自己有用户表的站点由站点回答。`sessions` 只返回这个人自己的登录。`session` 的编号要在这个人的 `sessions` 里。站点的 `Host.user` 直接转给它，别的插件不用知道登录是谁做的。只用 `recent_user` 的接口框架认不出来，要和 `host.user()` 一起写 |
 | `sso` | 标准的 OpenID Connect | 让别的程序用这个站点的账号登录。依赖 `login` |
 | `vault` | `seal(用途, 文字)`、`open(用途, 密文)`、`tag(用途, 值)` | 加密存放，明文不落库、不进日志。三个都返回文字。换了用途就解不开，解不开抛 `ValueError`，不返回空。`tag` 是带密钥的摘要，同样的用途和值永远得到同样的结果，用来查重和查找，还原不出原文。换密钥时旧的密文还要解得开；`tag` 的结果会跟着变，靠它查找的要另外想办法。密钥由站点从环境变量或服务器上的文件读，创建插件时传进去，不进数据库 |
 | `safety` | `limiter(几次, 几秒)`、`banned(db, 谁)`、`strike(db, 谁, 原因, limit=3)`、`ban(db, 谁, 原因, 操作的人)`、`audit(db, user, 做什么, 对象="", 细节="", request=None)` | 限频和封禁。`limiter` 给出的 `hit(谁)` 超了返回假；`strike` 记一次可疑，一小时内到 `limit` 次就封。「谁」是 `vault.tag("ip", host.client_ip(request))` 算的指纹，不存地址。`audit` 记操作记录，不提交；有它时 `host.audit` 默认转给它，站点自己写了的以站点为准 |
