@@ -306,7 +306,7 @@ assert kit.clean_setting("kettle_mode", "快烧") == ("快烧", True)
 try:
     kit.clean_setting("kettle_heat", 120)
 except Refuse as no:
-    assert no.why == "烧到多少最大是 100度"
+    assert no.why == "烧到多少不能大于 100度"
 ```
 
 `clean_setting` 是设置页存之前调的，第二个值说要不要先验证身份。密码和钥匙写 `secret=True`，默认值只能是空文字，页面上就只显示填没填。

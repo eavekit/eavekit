@@ -76,7 +76,7 @@ class _Tracked:
             instead = settings.fallback(d)
             if (key, str(got)) not in self._warned:  # 设置每个请求都读，同一个值只记一次
                 self._warned.add((key, str(got)))
-                log.warning("设置 %s 的值 %s 看不懂或不合要求，当作 %r", key, "（保密）" if d.secret else repr(got), instead)
+                log.warning("设置 %s 的值 %s 无法识别或不符合要求，已改用 %r", key, "（保密）" if d.secret else repr(got), instead)
             return instead
 
     def __getattr__(self, name: str) -> Any:
@@ -381,7 +381,7 @@ class Kit:
         def gate(name: str) -> Any:
             def closed() -> None:
                 if name in self.broken:
-                    raise HTTPException(503, "这个功能没有启动")
+                    raise HTTPException(503, "此插件未启动，请在插件管理中查看原因")
 
             return Depends(closed)
 

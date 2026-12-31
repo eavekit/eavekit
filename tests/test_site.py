@@ -140,8 +140,8 @@ def test_versions_must_match(tmp_path, dist):
 
 
 @pytest.mark.parametrize("text, why", [
-    ("[plugins.a]\n", "写一个"), ('[plugins.a]\nversion = "1.0.0"\npath = "x"\n', "写一个"), ('[plugins.a]\nverion = "1.0.0"\n', "不认识的 verion"),
-    ('[plugin.a]\n', "不认识的 plugin"), ('[plugins.a]\nversion = "1.0.0"\nsha256 = "x"\n', "sha256"), ('[secrets]\nkey = "abc123"\n', "不要直接写在文件里"),
+    ("[plugins.a]\n", "写一个"), ('[plugins.a]\nversion = "1.0.0"\npath = "x"\n', "写一个"), ('[plugins.a]\nverion = "1.0.0"\n', "无法识别的 verion"),
+    ('[plugin.a]\n', "无法识别的 plugin"), ('[plugins.a]\nversion = "1.0.0"\nsha256 = "x"\n', "sha256"), ('[secrets]\nkey = "abc123"\n', "不要直接写在文件里"),
 ])
 def test_mistakes_are_told(tmp_path, text, why):
     (tmp_path / "site.toml").write_text(text)
@@ -151,7 +151,7 @@ def test_mistakes_are_told(tmp_path, text, why):
 
 
 def test_more_mistakes(put, tmp_path):
-    for n, text, points, why in (("f", 'path = "plugins/NAME"\nsettings = { door_wait = "很久" }', True, "door_wait 不对：等几秒要填整数"),
+    for n, text, points, why in (("f", 'path = "plugins/NAME"\nsettings = { door_wait = "很久" }', True, "door_wait 不对：等几秒须为整数"),
                                  ("c", 'path = "plugins/NAME"\nsettings = { nope = 1 }', True, "没有设置 nope"), ("d", 'path = "plugins/NAME"', False, "没说自己的类在哪"),
                                  ("e", 'path = "nowhere"', True, "pyproject.toml")):
         with pytest.raises(KitError, match=why):

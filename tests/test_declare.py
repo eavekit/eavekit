@@ -42,8 +42,8 @@ def test_clean_setting(site):
     assert kit.clean_setting("days", " 7 ") == (7, False) and kit.clean_setting("days", "") == (30, False)
     assert kit.clean_setting("who", " 丙， 丁,,") == ("丙,丁", False) == kit.clean_setting("who", ["丙", "丁"])
     assert kit.clean_setting("fast", "关闭") == (False, False) == kit.clean_setting("fast", False)
-    for key, bad, why in (("open", "随便", "只能选"), ("days", 0, "最小是 1天"), ("days", 366, "最大是 365天"), ("days", "七", "要填整数"), ("days", True, "要填整数"),
-                          ("fast", "也许", "要填开关"), ("days", [1], "要填整数"), ("open", None, "要填文字"), ("没有", 1, "没有设置")):
+    for key, bad, why in (("open", "随便", "只能选择"), ("days", 0, "不能小于 1天"), ("days", 366, "不能大于 365天"), ("days", "七", "须为整数"), ("days", True, "须为整数"),
+                          ("fast", "也许", "须为开关"), ("days", [1], "须为整数"), ("open", None, "须为文字"), ("没有", 1, "没有设置")):
         with pytest.raises(Refuse, match=why):
             kit.clean_setting(key, bad)
 

@@ -495,7 +495,7 @@ def test_protocol_and_names():
 def test_wrong_names_are_refused_by_the_caller_too():
     kit = Kit(Site())
     for call in (lambda: kit.emit("file.purge"), lambda: kit.slot("monitor.queues")):
-        with pytest.raises(KitError, match="不认识"):
+        with pytest.raises(KitError, match="无法识别"):
             call()
 
 

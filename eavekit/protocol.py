@@ -31,7 +31,7 @@ def known(kind: str, names: frozenset[str], name: str, own: Collection[Plugin] =
         return
     owner = next((p for p in own if name.startswith(f"{p.name}.")), None)
     if owner is None or owner.emits and name not in owner.emits:
-        raise KitError(f"不认识的{kind} {name}")
+        raise KitError(f"无法识别的{kind} {name}")
 
 
 def heard(plugins: Collection[Plugin]) -> None:
@@ -70,7 +70,7 @@ def check(p: Plugin, forced: bool = False) -> bool:
         raise KitError(f"插件 {p.name} 需要插件协议 {p.protocol}，框架当前为 {PROTOCOL[0]}.{PROTOCOL[1]}")
     for kind, used, known in (("位置", p.slots, SLOTS), ("事件", p.on, EVENTS), ("提交后的事件", p.after, AFTER)):
         if wrong := [n for n in used if n not in known and not n.startswith(SITE) and (used is p.slots or "." not in n or n.split(".")[0] in COMMON)]:
-            raise KitError(f"插件 {p.name} 用了不认识的{kind} {'、'.join(wrong)}")
+            raise KitError(f"插件 {p.name} 使用了无法识别的{kind} {'、'.join(wrong)}")
     if wrong := [n for n in p.emits if not n.startswith(f"{p.name}.")]:
         raise KitError(f"插件 {p.name} 只能发自己名下的事件，{'、'.join(wrong)} 要以 {p.name}. 开头")
     return waived

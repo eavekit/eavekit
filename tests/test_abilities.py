@@ -236,12 +236,12 @@ def test_after_errors_stay_there(site, caplog):
 def test_after_names_and_arguments(site, heard):
     kit, _ = heard
     with site.session() as db:
-        with pytest.raises(KitError, match="不认识"):
+        with pytest.raises(KitError, match="无法识别"):
             kit.after(db, "nobody.did")
         with pytest.raises(TypeError, match="编号"):
             kit.after(db, "ear.heard", rows)
     for wrong in ("thing", "file.gone", "approvals.mine"):
-        with pytest.raises(KitError, match="不认识的提交后的事件"):
+        with pytest.raises(KitError, match="无法识别的提交后的事件"):
             Kit(site, [make("a", after={wrong: lambda db: None})])
 
 
@@ -255,7 +255,7 @@ def test_plugins_hear_each_other_by_declared_names(site):
         kit.after(db, "post.done", wait=True)
         db.commit()
         for call in (lambda: kit.emit("post.bakc", db), lambda: kit.after(db, "post.bakc")):
-            with pytest.raises(KitError, match="不认识"):
+            with pytest.raises(KitError, match="无法识别"):
                 call()
     assert got == [1, "done"]
     Kit(site, [ear])  # 对方没装，听不到，不算错

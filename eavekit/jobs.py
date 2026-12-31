@@ -280,7 +280,7 @@ class Jobs:
                         with self._kit.host.background() as db:
                             self._run(t, db)
             except Exception:  # noqa: BLE001
-                log.exception("定时任务 %s 没有跑成", t.name)  # 连会话都开不了
+                log.exception("定时任务 %s 执行失败", t.name)  # 连会话都开不了
             with self._idle:
                 again = t.name in self._again and self._open
                 self._again.discard(t.name)
