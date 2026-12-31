@@ -11,7 +11,7 @@ from sqlalchemy import Column, Integer, MetaData, Table, create_engine, func, in
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import QueuePool
 
-from eavekit import Host, Kit, KitError, Plugin, Refuse, Task, fit
+from eavekit import Host, Kit, KitError, Person, Plugin, Refuse, Task, fit, testing
 
 PG = os.environ.get("EAVEKIT_TEST_DB")
 meta = MetaData()
@@ -482,3 +482,16 @@ def test_audit_goes_to_safety_unless_the_site_has_its_own(tmp_path):
     assert kept[1:] == ["站点自己的"]
     for it in (plain, mine):
         it.eng.dispose()
+
+
+def test_listing_users_is_optional(tmp_path):
+    """站点没写就是空，写了的能搜、能翻页，停用的也在。"""
+    assert Host().everyone(None) is None
+    here = testing.Site(tmp_path)
+    here.persons = {i: Person(i, f"用户 {i}", active=i != 3) for i in (12, 3, 7)}
+    kit = Kit(here, [])
+    with here.session() as db:
+        assert [p.id for p in kit.host.everyone(db)] == [3, 7, 12]
+        assert [p.id for p in kit.host.everyone(db, skip=1, limit=1)] == [7]
+        assert [(p.id, p.active) for p in kit.host.everyone(db, "3")] == [(3, False)]
+    here.engine().dispose()

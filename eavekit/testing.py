@@ -120,6 +120,9 @@ class Site(Host):
     def people(self, db: Session, ids: Iterable[int]) -> dict[int, Person]:
         return {i: self.persons[i] for i in ids if i in self.persons}
 
+    def everyone(self, db: Session, find: str = "", skip: int = 0, limit: int = 50) -> list[Person] | None:
+        return [p for _, p in sorted(self.persons.items()) if find in p.name][skip:skip + limit]
+
     def who_can(self, db: Session, perm: str) -> list[int]:
         return [i for i, p in self.persons.items() if p.active and perm in self.grants.get(i, ())]
 

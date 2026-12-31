@@ -186,7 +186,7 @@ with Session(engine) as db:
 - 密码和钥匙只说填没填，不把内容还给页面。装带保密设置的插件，站点要有 `vault` 能力，存之前封起来，读进内存时再打开。
 - 先提交，再改内存里的那份。存成文字没关系，读的时候会转回声明的类型。
 
-权限页同样读 `kit.permissions`。监控页想看定时任务跑得怎样，读 `kit.task_states`。
+权限页同样读 `kit.permissions`。人多、要分角色的，把 `can` 和 `who_can` 转给提供 `access` 能力的插件，再写一个 `everyone` 列出用户，约定见[协议第 9 节](../protocol/site.md#几个人用各有各的权限试用)。监控页想看定时任务跑得怎样，读 `kit.task_states`。
 
 ## 7. 开门
 

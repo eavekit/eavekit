@@ -103,7 +103,9 @@ class Host:
         raise NotImplementedError
 
     def can(self, user: Any, perm: str) -> bool:
-        """只有自己用的站点直接返回 True。"""
+        """这个人有没有这个权限。一个请求里会调很多次，不要在这里连数据库，认人的时候就把权限读好放在他身上。
+
+        只有一个人用的站点直接返回 True。"""
         raise NotImplementedError
 
     def setting(self, key: str, default: Any = None) -> Any:
@@ -131,6 +133,12 @@ class Host:
 
     def people(self, db: Session, ids: Iterable[int]) -> dict[int, Person]:
         raise NotImplementedError
+
+    def everyone(self, db: Session, find: str = "", skip: int = 0, limit: int = 50) -> list[Person] | None:
+        """一页用户，给分配权限这类要挑人的页面用。站点没有写就是空，用的一方改成按编号填。
+
+        find 是搜索的文字，空的就是全部；先后要固定，不然翻页会漏；停用的也给，active 写成假。"""
+        return None
 
     def who_can(self, db: Session, perm: str) -> list[int]:
         """有这个权限、没停用的人的编号。"""

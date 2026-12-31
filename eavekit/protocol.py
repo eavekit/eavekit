@@ -17,7 +17,7 @@ HOST_ONLY = frozenset({"machine", "step_up", "people", "storage"})  # 直接用 
 COMMON = frozenset(n.split(".")[0] for n in SLOTS | EVENTS | AFTER)  # 公用的名字开头，写错了要报错
 # 协议第 8 节的能力，和给人看的说法，搜索和筛选用
 CAPABILITIES = {
-    "login": "登录", "visitor": "访客登录", "step_up": "重新验证身份", "sso": "单点登录", "people": "查人", "contacts": "联系方式",
+    "login": "登录", "visitor": "访客登录", "step_up": "重新验证身份", "sso": "单点登录", "people": "查人", "access": "角色和权限", "contacts": "联系方式",
     "storage": "放文件的目录", "machine": "核对节点",
     "vault": "加密存放", "safety": "限频和封禁", "mail": "寄邮件", "notify": "通知", "approval": "审批", "content": "网站内容",
     "cache": "缓存", "github": "读 GitHub 仓库", "files": "文件", "files.photos": "网盘里的照片", "search": "检索", "search.passages": "挑原文",
