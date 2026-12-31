@@ -101,6 +101,7 @@ from eavekit import check, icon, report, sql, testing
 | `release(db)` | 一般不写 | 等外部之前把连接还回去。有没提交的改动就不还，记一条警告 |
 | `step_up(db, request, user, what)` | 有 `step_up` 就写 | 最近验证过就放行，不然抛错 |
 | `people(db, ids)` | 有 `people` 就写 | 按编号查人，返回 `{编号: Person}` |
+| `everyone(db, find="", skip=0, limit=50)` | 有很多用户就写 | 一页用户，停用的也给，返回一串 `Person`。不写是空，分配权限时按编号填 |
 | `who_can(db, perm)` | 有 `people` 就写 | 谁有这个权限，返回编号 |
 | `person(db, id)` | 有 `people` 就写 | 编号换成和 `user()` 一样的人，停用的返回空 |
 | `acting(user)` | 有操作记录就写 | `with` 里面的改动记在他名下 |

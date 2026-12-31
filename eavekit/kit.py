@@ -179,7 +179,7 @@ class Broken:
     because: str = ""
 
 
-GUARDS = frozenset({"login", "safety"})  # 守门的能力：提供它们的坏了，后台不能照常开门，也不许强制加载
+GUARDS = frozenset({"login", "safety", "access"})  # 守门的能力：提供它们的坏了，后台不能照常开门，也不许强制加载
 
 
 def _vital(plugins: list[Plugin], replace: Mapping[str, str], skippable: Collection[str]) -> set[str]:
