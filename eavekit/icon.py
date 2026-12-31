@@ -53,7 +53,7 @@ def look(text: str) -> tuple[str, list[str]]:
         for key, value in node.attrib.items():
             rule = RULES.get(key)
             if rule is None or not (value in rule if isinstance(rule, set) else rule.fullmatch(value)):
-                bad.append(f"{tag} 上不许写 {key}" if rule is None else f"{tag} 的 {key} 写得不对")
+                bad.append(f"{tag} 上不许写 {key}" if rule is None else f"{tag} 的 {key} 格式错误")
             else:
                 attrs += f' {key}="{value}"'
         inside = "".join(write(child, depth + 1) for child in node)

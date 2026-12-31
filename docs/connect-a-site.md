@@ -181,7 +181,7 @@ with Session(engine) as db:
     settings.update({r.key: r.value for r in db.execute(select(stored))})
 ```
 
-- `kit.clean_setting` 核对范围和类型，不合要求的直接告诉填的人，例如「最多几条要填整数」。没有这个设置就回 404。
+- `kit.clean_setting` 核对范围和类型，不合要求的直接告诉填的人，例如「最多几条须为整数」。没有这个设置就回 404。
 - 新的值放在请求体里，不放网址里。网址会进访问日志。
 - 密码和钥匙只说填没填，不把内容还给页面。装带保密设置的插件，站点要有 `vault` 能力，存之前封起来，读进内存时再打开。
 - 先提交，再改内存里的那份。存成文字没关系，读的时候会转回声明的类型。
@@ -205,7 +205,7 @@ with TestClient(app) as web:
     assert web.post(url, json=note, headers=boss).json() == {"ok": True}
 
     assert web.get("/admin/settings", headers=helper).status_code == 403
-    assert web.post("/admin/settings/notes_max", json={"value": "很多"}, headers=boss).json() == {"detail": "最多几条要填整数"}
+    assert web.post("/admin/settings/notes_max", json={"value": "很多"}, headers=boss).json() == {"detail": "最多几条须为整数"}
     assert web.post("/admin/settings/notes_max", json={"value": "2"}, headers=boss).json() == {"ok": True}
     assert web.get("/admin/settings", headers=boss).json()[0]["value"] == 2
     assert web.post(url, json=note, headers=boss).json() == {"ok": False}

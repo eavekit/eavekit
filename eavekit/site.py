@@ -7,7 +7,7 @@
         python -m eavekit.site site.toml --pip    列出要装的，带哈希，交给 pip --require-hashes
         python -m eavekit.site site.toml --get vendor    把要装的前后端安装包下载到 vendor/，核对哈希
         python -m eavekit.site site.toml --web web/package.json    核对前端装的是不是同一版
-        python -m eavekit.site site.toml --new-key 名字    给 [secrets] 里写成 file: 的那个生成一把随机钥匙
+        python -m eavekit.site site.toml --new-key 名字    给 [secrets] 里写成 file: 的那个生成一个随机密钥
 """
 
 import base64
@@ -260,20 +260,20 @@ def read(file: str | Path) -> SiteFile:
     file = Path(file)
     told = tomllib.loads(file.read_text("utf-8"))
     if odd := sorted(set(told) - {"official", "plugins", "replace", "secrets"}):
-        raise KitError(f"配置文件里有不认识的 {'、'.join(odd)}")
+        raise KitError(f"配置文件中有无法识别的 {'、'.join(odd)}")
     base, mine = official() if told.get("official") else {}, told.get("plugins", {})
     wanted = []
     for name in (*base, *(n for n in mine if n not in base)):
         x = mine.get(name, base.get(name))
         if odd := sorted(set(x) - KEYS):
-            raise KitError(f"插件 {name} 有不认识的 {'、'.join(odd)}")
+            raise KitError(f"插件 {name} 有无法识别的 {'、'.join(odd)}")
         if name in base and name in mine and not x.get("version") and not x.get("path"):  # 没另写版本的，用名单里的
             x = {**{k: base[name][k] for k in ("version", "sha256", "web", "fixed", "args") if k in base[name]}, **x}
         w = Wanted(name, **x)
         if bool(w.version) == bool(w.path):
             raise KitError(f"插件 {name} 要写 version 或 path，写一个")
         if any(x and not re.fullmatch(r"[0-9a-f]{64}", x) for x in (w.sha256, w.web)):
-            raise KitError(f"插件 {name} 的 sha256 或 web 写得不对")
+            raise KitError(f"插件 {name} 的 sha256 或 web 格式错误")
         if w.force and not re.fullmatch(r"\d+\.\d+\.\d+@\d+\.\d+\.\d+", w.force):
             raise KitError(f"插件 {name} 的 force 要写成「插件版本@框架版本」，例如 0.2.1@0.1.10")
         wanted.append(w)
@@ -282,7 +282,7 @@ def read(file: str | Path) -> SiteFile:
         raise KitError(f"密钥 {'、'.join(bare)} 不要直接写在文件里，写 env:环境变量名 或 file:文件")
     replace = told.get("replace", {})
     if odd := sorted(k for k, v in replace.items() if not wants.PROJECT.fullmatch(k) or v != wants.SITE and not wants.PROJECT.fullmatch(str(v))):
-        raise KitError(f"[replace] 里的 {'、'.join(odd)} 写得不对，两边都要写「组织/仓库」，右边也可以写 site")
+        raise KitError(f"[replace] 里的 {'、'.join(odd)} 格式错误，两边都应为“组织/仓库”，右边也可以是 site")
     return SiteFile(file.parent, tuple(wanted), keys, replace)
 
 
@@ -295,7 +295,7 @@ def main() -> None:
         if more == ["--pip"]:
             print(here.requirements(), end="")
         elif more[:1] == ["--new-key"]:
-            print(f"钥匙写进了 {here.new_key(more[1])}。另外抄一份，放在这台服务器以外：丢了它，用它加密的东西就再也解不开")
+            print(f"密钥已写入 {here.new_key(more[1])}。请另外保存一份，放在这台服务器以外：丢失后，用它加密的内容将无法解密")
         elif more[:1] == ["--web"]:
             if wrong := here.web_problems(Path(more[1])):
                 sys.exit("\n".join(wrong))
