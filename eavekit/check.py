@@ -46,6 +46,22 @@ def written(plugin) -> str | None:
     return None
 
 
+def changelog(plugin) -> str | None:
+    """仓库里和说明放在一起的 CHANGELOG.md，没有就是空。它不进安装包，从安装包装的插件也是空。"""
+    here, _ = home(plugin)
+    file = here.parent / "CHANGELOG.md"
+    return file.read_text("utf-8") if here.is_dir() and file.is_file() and (here.parent / "pyproject.toml").is_file() else None
+
+
+def unrecorded(version: str, told: str, log: str | None, installed: bool) -> str:
+    """更新日志里有没有这一版，返回哪里不对，空的就是有。told 是说明的「升级记录」，log 是 CHANGELOG.md。"""
+    if log is not None:
+        return "" if re.search(rf"^## +{re.escape(version)}(?![\w.])", log, re.M) else f"CHANGELOG.md 里没有 {version} 这一版"
+    if re.search(rf"^### +{re.escape(version)}\b", told, re.M) or installed and "CHANGELOG.md" in told:  # 安装包里没有更新日志，只有链接
+        return ""
+    return f"升级记录里没有 {version} 这一版"
+
+
 def sections(text: str) -> dict[str, str]:
     parts = re.split(r"^## +(.+?) *$", text, flags=re.M)
     return dict(zip(parts[1::2], parts[2::2], strict=True))
@@ -148,8 +164,9 @@ def problems(kit, api: dict[str, list[str]] | None = None) -> list[str]:
             for why in icon.look(picture.read_text("utf-8"))[1]:
                 say(f"图标{why}")
         version = getattr(p, "version", "")
-        if version and not re.search(rf"^### +{re.escape(version)}\b", parts["升级记录"], re.M):
-            say(f"升级记录里没有 {version} 这一版")
+        installed = here.is_dir() and not (here.parent / "pyproject.toml").is_file()
+        if version and (why := unrecorded(version, parts["升级记录"], changelog(p), installed)):
+            say(why)
     return out
 
 

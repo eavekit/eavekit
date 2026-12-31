@@ -54,12 +54,14 @@ EAVEKIT_TEST_DB=postgresql+psycopg://用户:密码@127.0.0.1/空库 pytest tests
 
 ## 发一版
 
-改 `pyproject.toml` 和 `web/package.json` 的版本，在 CHANGELOG 里加一段，合并以后打标签。这个仓库的检查只测不发，安装包要自己打好放进 Releases：
+改 `pyproject.toml` 和 `web/package.json` 的版本，在 CHANGELOG 里加一段，合并以后打标签。发布说明取 CHANGELOG 里这个版本的内容，提交信息的写法见[怎么发版](release.md#提交信息)。这个仓库的检查只测不发，安装包要自己打好放进 Releases：
 
 ```bash
 pip wheel --no-deps -w dist .
 npm pack ./web --pack-destination dist
 (cd dist && sha256sum * > SHA256SUMS)
+awk -v v=0.1.28 '/^## /{on = $2 == v; next} on' CHANGELOG.md > notes.md
+gh release create v0.1.28 dist/* --verify-tag --title v0.1.28 --notes-file notes.md
 ```
 
 `.github/workflows/plugin.yml` 是所有插件共用的，改它之前，先拿一个插件仓库试过。

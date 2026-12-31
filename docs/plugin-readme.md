@@ -9,6 +9,7 @@
 ```text
 eavekit-plugin-notes/
   README.md           介绍和说明，就这一份
+  CHANGELOG.md        更新日志，每个版本一段
   pyproject.toml      名字、版本、依赖
   eavekit_notes/      后端，图标 icon.svg 也在这里
   web/                前端
@@ -22,7 +23,7 @@ eavekit-plugin-notes/
 
 ## 照着写
 
-开头的头图、名字、一两句话，结尾的「动手改」，中间九个标题，次序固定，逛完一家就会逛别家。九个标题一个都不能少，没有内容就写「没有。」。
+开头依次是头图、名称、徽标、一句简介，中间九个标题，结尾是「开发」和「许可证」，次序固定。九个标题一个都不能少，没有内容就写「没有。」。需要展开的内容在这些标题下面用三级标题。
 
 表格第一格用反引号写准确的键，检查就靠它。别的地方随便写。现成的样子见[便签](https://github.com/eavekit/eavekit-plugin-notes)。
 
@@ -31,7 +32,9 @@ eavekit-plugin-notes/
 
 # 便签
 
-一两句话，说清替谁省了什么事。
+徽标，见下面「徽标」一节。
+
+一句简介，和 `pyproject.toml` 的 `description` 相同。
 
 ## 做什么
 
@@ -66,7 +69,7 @@ kit = Kit(Site(), [Notes()])
 
 ## 设置
 
-| 键 | 名字 | 默认 | 说明 |
+| 键 | 名称 | 默认 | 说明 |
 |---|---|---|---|
 | `notes_max` | 最多几条 | 100 | 到了就不能再写 |
 
@@ -95,11 +98,9 @@ kit = Kit(Site(), [Notes()])
 
 ## 升级记录
 
-### 0.1.0
+各版本的更新内容、升级方法和能否回退，见 [CHANGELOG.md](CHANGELOG.md)。
 
-改了什么。有没有升级步骤，能不能退回上一版。
-
-## 动手改
+## 开发
 
 ```bash
 pip install vendor/*.whl
@@ -107,12 +108,57 @@ pip install --find-links vendor -e '.[dev]'
 pytest && (cd web && node --test)
 ```
 
-[怎么测](https://github.com/eavekit/eavekit/blob/main/docs/test-a-plugin.md) · [怎么发版](https://github.com/eavekit/eavekit/blob/main/docs/release.md)
+[测试方法](https://github.com/eavekit/eavekit/blob/main/docs/test-a-plugin.md) · [发版方法](https://github.com/eavekit/eavekit/blob/main/docs/release.md)
+
+## 许可证
+
+[Apache-2.0](LICENSE)
 ````
 
 - 接口地址不含站点加的前缀，带参数的照代码写，例如 `GET /notes/{id}`。接口很多时，可以分几个小节，每节一张表。
 - 沿用老表的，在那一行写上「沿用」。
 - 放文件的目录写在数据表那一节的表格下面，说明要不要备份。
+
+## 徽标
+
+放在名称下面，一行一个，依次是版本、测试、框架、Python、许可证。公开仓库照下面写，把 `eavekit-plugin-notes` 换成自己的仓库名，数值会自动读取：
+
+```markdown
+[![版本](https://img.shields.io/github/v/release/eavekit/eavekit-plugin-notes?label=%E7%89%88%E6%9C%AC)](https://github.com/eavekit/eavekit-plugin-notes/releases/latest)
+[![测试](https://img.shields.io/github/actions/workflow/status/eavekit/eavekit-plugin-notes/check.yml?event=pull_request&label=%E6%B5%8B%E8%AF%95)](https://github.com/eavekit/eavekit-plugin-notes/actions/workflows/check.yml)
+[![框架](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2Feavekit%2Feavekit-plugin-notes%2Fmain%2Fpyproject.toml&search=eavekit%3E%3D%28%5B0-9.%5D%2B%29&replace=%E2%89%A5%20$1&label=%E6%A1%86%E6%9E%B6&color=blue)](https://github.com/eavekit/eavekit/releases)
+[![Python](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Feavekit%2Feavekit-plugin-notes%2Fmain%2Fpyproject.toml&label=Python)](https://www.python.org/downloads/)
+[![许可证](https://img.shields.io/github/license/eavekit/eavekit-plugin-notes?label=%E8%AE%B8%E5%8F%AF%E8%AF%81)](LICENSE)
+```
+
+徽标服务读不到私有仓库。私有仓库的版本、框架和 Python 写成固定数值，例如 `https://img.shields.io/badge/Python-%E2%89%A5%203.12-blue`，并在测试里和 `pyproject.toml` 核对；测试用 GitHub 自带的 `actions/workflows/check.yml/badge.svg`。公开以后再换成上面的写法。
+
+## 更新日志
+
+写在 `CHANGELOG.md`，最新的版本在最前，每个版本固定三项，发版时原样放进 GitHub 的发布说明：
+
+```markdown
+# 更新日志
+
+## 0.2.0 - 2026-12-31
+
+**更新内容**
+
+- 新增设置“最多条数”。
+
+**升级**
+
+- 换上新版本后重启即可，无需迁移数据。
+
+**回退**
+
+- 可直接换回 0.1.0。
+```
+
+- 一条写一处更改，写使用者看得到的变化，不写开发过程。
+- 升级写清最低框架版本有没有变、有没有升级步骤、哪些设置或写法要跟着改。
+- 回退写清能换回哪个版本、数据会怎样。以前没有记录的写“未记录”，不要猜。
+- 还没发版的，日期写“未发布”，打标签以前改成发布日期。
 
 ## 守几条
 

@@ -84,6 +84,22 @@ jobs:
           have = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"].split("+")[0]
           assert os.environ["TAG"] == f"v{have}", f"标签是 {os.environ['TAG']}，pyproject.toml 里是 {have}"
           P
+      - name: 从更新日志取出这一版的发布说明
+        env: { TAG: "${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '' }}" }
+        run: |
+          python - <<'P'
+          import os, pathlib, re, tomllib
+          have = tomllib.load(open("pyproject.toml", "rb"))["project"]["version"].split("+")[0]
+          log = pathlib.Path("CHANGELOG.md")
+          name, mark, end = ("CHANGELOG.md", "##", "## ") if log.is_file() else ("README.md", "###", "#{2,3} ")  # 没有更新日志的，写在说明的「升级记录」里
+          got = re.search(rf"^{mark} +{re.escape(have)}(?![\w.])([^\n]*)\n(.*?)(?=^{end}|\Z)", pathlib.Path(name).read_text("utf-8"), re.M | re.S)
+          assert got and got[2].strip(), f"{name} 里没有写 {have} 改了什么"
+          assert not os.environ["TAG"] or "未发布" not in got[1], f"{name} 里 {have} 的日期还是“未发布”，改成发布日期再打标签"
+          pathlib.Path("notes.md").write_text(got[2].strip() + "\n", "utf-8")
+          P
+          cat notes.md
+      - uses: actions/upload-artifact@v4
+        with: { name: notes, path: notes.md, retention-days: 14 }
   release:
     if: startsWith(github.ref, 'refs/tags/v')
     needs: check
@@ -94,6 +110,8 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with: { name: dist, path: dist }
+      - uses: actions/download-artifact@v4
+        with: { name: notes, path: notes }
       - name: 发版，只传刚才测过的那几个文件
         env: { GH_TOKEN: '${{ github.token }}', GH_REPO: '${{ github.repository }}', TAG: '${{ github.ref_name }}' }
-        run: gh release create "$TAG" dist/* --title "$TAG" --notes "改了什么见 README.md 的升级记录"
+        run: gh release create "$TAG" dist/* --title "$TAG" --notes-file notes/notes.md

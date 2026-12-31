@@ -42,7 +42,7 @@ class Notes(Plugin):
 | `name` | 英文短名，小写字母、数字和下划线，字母开头，最长 40 个字，全站唯一，发布后不改。不能叫 `site`，也不能叫公用名字的开头：`approvals`、`file`、`menu`、`monitor`、`project` |
 | `title` | 给人看的名字 |
 | `protocol` | 用的协议版本 |
-| `version` | 插件自己的版本，例如 `"1.2.0"`。别的插件的 `depends` 拿它核对，检查工具拿它核对升级记录 |
+| `version` | 插件自己的版本，例如 `"1.2.0"`。别的插件的 `depends` 拿它核对，检查工具拿它核对更新日志 |
 | `metadata`、`migrations` | 自己的表和升级步骤，见第 5 节 |
 | `permissions` | 一串 `Permission(键, 名字, 分组)`，键以短名开头，例如 `notes:edit` |
 | `settings` | 一串 `Setting(键, 名字, 默认值, 说明)`，键以短名开头。默认值必须写，只能是布尔、数字或文字，类型由它定。范围、选项、保密这些见[第 9 节](site.md#设置已定) |

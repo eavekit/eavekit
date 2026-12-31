@@ -85,6 +85,20 @@ def test_docs_and_code_must_agree(make):
     assert "标题不全" in check.problems(Kit(make("c", "## 做什么\n")))[0]
 
 
+def test_changelog_in_its_own_file(make, tmp_path):
+    """有 CHANGELOG.md 就查它，说明里只留链接。没有的照旧查说明。"""
+    link = full("a").replace("### 0.2.0\n", "见 [CHANGELOG.md](CHANGELOG.md)。\n")
+    plugin, log = make("a", link), tmp_path / "repo_a/CHANGELOG.md"
+    assert check.problems(Kit(plugin)) == ["a：升级记录里没有 0.2.0 这一版"]  # 写了链接，文件却没有
+    log.write_text("# 更新日志\n\n## 0.2.0 - 2026-12-31\n\n改了。\n", "utf-8")
+    assert check.problems(Kit(plugin)) == []
+    for other in ("## 0.2.0.1 - x", "## 0.2.01 - x", "### 0.2.0", "## 0.1.0 - x"):
+        log.write_text(f"{other}\n", "utf-8")
+        assert check.problems(Kit(plugin)) == ["a：CHANGELOG.md 里没有 0.2.0 这一版"]
+    assert check.unrecorded("0.2.0", "见 [CHANGELOG.md](x)", None, installed=True) == ""  # 从安装包装的看不到更新日志
+    assert check.unrecorded("0.2.0", "没有写", None, installed=True)
+
+
 def test_readme_lives_at_the_top_of_the_repository(make, tmp_path):
     plugin, repo = make("a", None), tmp_path / "repo_a"
     (repo / "a/README.md").write_text(full("a"), "utf-8")
