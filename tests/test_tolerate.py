@@ -215,7 +215,7 @@ def test_nothing_left_is_the_site_s_problem(host):
 
 
 def test_guards_cannot_be_skipped_or_forced(host):
-    for name, gives in (("safety", ("vault", "safety")), ("login", ("login",))):
+    for name, gives in (("safety", ("vault", "safety")), ("login", ("login",)), ("access", ("access",))):
         with pytest.raises(KitError, match="接上时出错"):
             Kit(host, [make(name, gives, setup=boom), make("x")], tolerate=True)
         with pytest.raises(KitError, match="不能强制加载"):
