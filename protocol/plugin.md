@@ -191,7 +191,8 @@ SQLite、PostgreSQL、MySQL 8.4 以上、MariaDB 10.11 以上。站点选用哪�
 - 做主键、唯一或索引的文字列要写长度，`String(200)`，不能是 `Text`。`Text` 和 `LargeBinary` 多长都行，框架建表时会选够大的。
 - `Text` 列不写 `server_default`，后加的就写成可空。
 - 时间存毫秒整数最省事。用 `DateTime(timezone=True)` 的，写进去先换成世界时；除了 PostgreSQL，读出来都不带时区，当世界时看。
-- 表里的内容不该进备份的，例如当天就删的标记，PostgreSQL 改成 `UNLOGGED`，MySQL、MariaDB 把表的说明写成 `不进备份`。
+- 表里的内容不该进备份的，几种数据库都一样，建表时写 `Table(..., comment="不进备份")`，备份插件就只备份它的结构。PostgreSQL 要备份插件 0.2.12 以上，更早的版本照样会备份内容。
+- PostgreSQL 的 `UNLOGGED` 表在数据库异常终止（例如断电）后会清空。只给丢了也没关系的临时数据用，例如当天的计数，不要为了不进备份而用它。
 - 空的排最后，写 `order_by(列.is_(None), 列.desc())`，不用 `nulls_last()`。
 - 不用 `RETURNING`。要「拿一次就没了」的，先查出来再删，看 `rowcount` 是不是 1。
 - 删或改一张表时，条件里的子查询不能直接查这张表，也不能带 `LIMIT`，先查出编号再动手。
