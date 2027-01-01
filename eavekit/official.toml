@@ -22,9 +22,9 @@ web = "5386aa39ad17033365da7ec8c8d762e8843e31b07fc92986912fb991ceeefc9a"
 on = true
 
 [plugins.manager]  # 插件管理：在后台开关、安装、更新插件
-version = "0.9.4"
-sha256 = "4bd477b939feab394fdc2367b225da9e6c7c1fd00658342ccd6138036fb52ca7"
-web = "27f7609d4d7afff8eb1c4097e8003bcd4be59cdb6399950ba4fae5f192de479c"
+version = "0.9.5"
+sha256 = "739c8463aeb6897a01fd167b69fe6ee5aaf0c27ee7a4cc2a93996cd77e87b20a"
+web = "d5ea4022e247a32965e76f1c2c9c25db083e7401a2bad7ae184467a63a75b3ac"
 on = true
 fixed = true
 
@@ -101,9 +101,9 @@ web = "759266c1a0c27710815e5697838ad15495882aef5f20da266121066d9eb842a5"
 on = false
 
 [plugins.sponsor]  # 赞助名单：爱发电的新赞助排好队，点一下就上名单
-version = "0.3.0"
-sha256 = "9fb9819aa64e6a249c06df77c5f43b2f74a5ba8f34f7349f92f08acb63f78ffe"
-web = "689445b9ea0e537b4214d8ff2a065e274aa73d4ca4ee722ce48a97cb6eb29918"
+version = "0.3.1"
+sha256 = "9d33f0717c50a0f7848ba269243d501e7db9381f1423bd07b12a3672373507b8"
+web = "43f1407e8b767f12ecdbf2d682ede9fdf99476760b2aab8e93b7637d80112a99"
 on = false
 
 [plugins.downloads]  # 软件下载：安装包放在自己网站上，自动取新版
