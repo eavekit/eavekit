@@ -1,0 +1,42 @@
+{
+  "render": [
+    ["没有参数", "zh-CN", {}, "没有参数"],
+    ["你好，{name}", "zh-CN", {"name": "小林"}, "你好，小林"],
+    ["{a} 和 { b }", "zh-CN", {"a": 1, "b": "二"}, "1 和 二"],
+    ["缺了 {name}", "zh-CN", {}, "缺了 {name}"],
+    ["{n, number} 次", "zh-CN", {"n": 1234567}, "1,234,567 次"],
+    ["{n, number} MB", "en", {"n": 1234.5}, "1,234.5 MB"],
+    ["{n}", "en", {"n": 1234567}, "1234567"],
+    ["{n, plural, one {# file} other {# files}}", "en", {"n": 1}, "1 file"],
+    ["{n, plural, one {# file} other {# files}}", "en", {"n": 0}, "0 files"],
+    ["{n, plural, one {# file} other {# files}}", "en", {"n": 1200}, "1,200 files"],
+    ["{n, plural, =0 {No files} one {# file} other {# files}}", "en", {"n": 0}, "No files"],
+    ["a{n, plural, =0 {} other {#}}b", "en", {"n": 0}, "ab"],
+    ["{n, plural, one {# 个} other {# 个文件}}", "zh-CN", {"n": 1}, "1 个文件"],
+    ["{n, plural, one {{who} has # note} other {{who} has # notes}}", "en", {"n": 2, "who": "Lin"}, "Lin has 2 notes"],
+    ["{on, select, yes {Enabled} other {Disabled}}", "en", {"on": "yes"}, "Enabled"],
+    ["{on, select, yes {Enabled} other {Disabled}}", "en", {"on": "what"}, "Disabled"],
+    ["{n, plural, one {{on, select, yes {# on} other {# off}}} other {many}}", "en", {"n": 1, "on": "yes"}, "1 on"],
+    ["Couldn't save", "en", {}, "Couldn't save"],
+    ["It''s {name}", "en", {"name": "x"}, "It's x"],
+    ["'{name}' is {name}", "en", {"name": "x"}, "{name} is x"],
+    ["{n, plural, one {'#'#} other {#}}", "en", {"n": 1}, "#1"],
+    ["100 # {n}", "en", {"n": 1}, "100 # 1"],
+    ["缺 {names}", "zh-CN", {"names": ["甲", "乙"]}, "缺 甲、乙"],
+    ["Missing {names}", "en", {"names": ["a", "b", 3]}, "Missing a, b, 3"]
+  ],
+  "bad": [
+    "{", "}", "{name", "{}", "{1a b}", "{n, date}", "{n, plural, one {x}}", "{n, plural, other {x}", "{n, plural}",
+    "{n, plural, lots {x} other {y}}", "{n, select, a {x} a {y} other {z}}", "'{name"
+  ],
+  "pick": [
+    ["en-US,en;q=0.9", ["zh-CN", "en"], "en"],
+    ["zh-TW", ["zh-CN", "en"], "zh-CN"],
+    ["fr;q=0.9, en;q=0.1", ["zh-CN", "en"], "en"],
+    ["en;q=0, fr", ["zh-CN", "en"], "zh-CN"],
+    ["zh;q=0.5, EN", ["zh-CN", "en"], "en"],
+    ["", ["en", "zh-CN"], "en"],
+    ["*", ["zh-CN", "en"], "zh-CN"],
+    ["en", ["zh-CN"], "zh-CN"]
+  ]
+}

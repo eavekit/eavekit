@@ -2,7 +2,7 @@
 
 import logging
 import re
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass
 from datetime import datetime
@@ -68,6 +68,7 @@ class Host:
     #   people   按编号查人、按权限找人，见 people()、who_can()、person()
     #   storage  给插件一个放文件的目录，见 data_dir()
     capabilities: frozenset[str] = frozenset()
+    languages: Sequence[str] = ("zh-CN",)  # 开着哪些语言，第一种是默认的。写法是 zh-CN、en 这样
     strict = False  # 测试的假站点是真：正式站点里只记日志的错，在那里报错
 
     def engine(self) -> Engine:
@@ -126,6 +127,10 @@ class Host:
 
     def notify(self, db: Session, user_ids: Iterable[int], kind: str, title: str, body: str = "", link: str = "") -> None:
         """给人发通知，跟着调用方的事务一起提交。站点没有通知就什么也不做。"""
+
+    def languages_of(self, db: Session, ids: Iterable[int]) -> Mapping[int, str]:
+        """这几个人各选了哪种语言，{编号: 语言}，发通知用。没选的不用给，按默认的发。"""
+        return {}
 
     def step_up(self, db: Session, request: Any, user: Any, what: str) -> None:
         """敏感操作前调用：最近验证过就放行，否则抛异常让前端先验证。用到的插件必须在 needs 里写 step_up。"""

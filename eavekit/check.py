@@ -15,7 +15,7 @@ from contextlib import contextmanager
 from importlib import metadata
 from pathlib import Path
 
-from . import icon, merge
+from . import i18n_check, icon, merge
 from .written import bad_tags
 
 HEADINGS = ["做什么", "安装和开关", "依赖", "设置", "权限", "接口", "数据表", "停用和移除", "升级记录"]
@@ -142,6 +142,8 @@ def problems(kit, api: dict[str, list[str]] | None = None) -> list[str]:
                 if key.target_fullname.rsplit(".", 1)[0] not in tables:
                     say(f"表 {table.name} 对别人的表建了外键 {key.target_fullname}")
         if why := bad_tags(p.tags):
+            say(why)
+        for why in i18n_check.problems(p, here):
             say(why)
         if doc is None:
             say(f"没有说明 {readme(p).name}")

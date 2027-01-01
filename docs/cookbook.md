@@ -311,6 +311,31 @@ except Refuse as no:
 
 `clean_setting` 是设置页存之前调的，第二个值说要不要先验证身份。密码和钥匙写 `secret=True`，默认值只能是空文字，页面上就只显示填没填。
 
+## 写成几种语言
+
+文字放进 `eavekit_shop/locales/zh-CN.json` 和 `en.json`，代码里只写键：
+
+```json
+{ "shop.full": "最多 {most} 条，请先删除部分内容" }
+```
+
+```json
+{ "shop.full": "You can have up to {most, plural, one {# item} other {# items}}. Delete some first." }
+```
+
+<!-- 片段 -->
+```python
+from eavekit import Permission, Refuse, i18n
+
+T = i18n.of(__package__)
+
+permissions = (Permission("shop:edit", T("perm.edit")),)   # 声明里照样用
+raise Refuse(T("shop.full", most=100), 409)                # 按看的人的语言回给前端
+return i18n.local({"state": T("state.on")})                # 接口自己返回的，包一层
+```
+
+`pyproject.toml` 的 `package-data` 里加上 `"locales/*.json"`。`eavekit.check` 会查键和参数齐不齐、有没有漏下的中文。规矩见[协议第 3 节](../protocol/plugin.md#多语言试用)，站点怎么开英文见[协议第 9 节](../protocol/site.md#语言试用)。
+
 ## 给命令行加个动作
 
 ```python

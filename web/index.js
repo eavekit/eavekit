@@ -60,6 +60,7 @@ function blocksOf(plugin, strict = false) {
     const wish = (b.at ?? []).filter(isPlace), at = wish.length ? wish : fits.slice(0, 1)
     const path = b.path ?? (fits.includes('page') ? `/${plugin.name}/${id}` : undefined) // 没写地址的都用这个，换个站点链接也一样
     const block = { ...b, ...(path && { path }), fits, at, order, plugin: plugin.name, key: b.path ? `${plugin.name}:${b.path}` : `${plugin.name}.${id}` } // 有地址的按地址认，站长挪过的存着这个键，不能改
+    if (b.label) Object.defineProperty(block, 'title', { get: b.label, enumerable: true }) // 用时再取，换了语言就是新的
     if (!/^[a-z][a-z0-9_]*$/.test(id ?? '')) say('没有写对 id')
     if (!b.title || !b.component) say('要写 title 和 component')
     if (!wrote.length) say('要在 fits 里写适配了哪些位置')

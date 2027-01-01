@@ -1,12 +1,12 @@
 {
   "name": "eavekit-web",
-  "version": "0.1.31",
+  "version": "0.1.32",
   "description": "屋檐的前端一半：核对插件，把菜单合起来",
   "private": true,
   "license": "Apache-2.0",
   "type": "module",
-  "exports": { ".": "./index.js", "./block.js": "./block.js" },
-  "files": ["index.js", "block.js"],
+  "exports": { ".": "./index.js", "./block.js": "./block.js", "./i18n.js": "./i18n.js" },
+  "files": ["index.js", "block.js", "i18n.js"],
   "peerDependencies": { "vue": "^3.5.0" },
   "scripts": { "test": "node --test" }
 }

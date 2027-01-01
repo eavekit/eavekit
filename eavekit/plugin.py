@@ -64,6 +64,7 @@ class Task:
     minutes: float = 1
     last: bool = False  # 排在同一轮的最后，给要等别的任务写完再发送的用
     at: str = ""  # 每天的钟点，例如 "08:00"，按 host.now() 的时间算。写了它就不看 minutes
+    title: str = ""  # 给人看的名字，可以用 T() 换语言。name 存在库里，不能翻译，也不能改
 
 
 @dataclass(frozen=True)
