@@ -16,22 +16,22 @@ on = true
 fixed = true
 
 [plugins.backup]  # 备份：加密备份、恢复演练、异地备份
-version = "0.2.11"
-sha256 = "ec7350a2fee40d1e0df7d119194e471e0b2ea86d0f9fcee59077e4ab1b4964e2"
-web = "f28452860ac0fc0ccc62073fe678e6f9bdbf5afca13197a8d6a5277fa25822ec"
+version = "0.2.12"
+sha256 = "419db0f3c5890c17497f7a1ce490f105f9838fc18df63961129a90ce61cde067"
+web = "5386aa39ad17033365da7ec8c8d762e8843e31b07fc92986912fb991ceeefc9a"
 on = true
 
 [plugins.manager]  # 插件管理：在后台开关、安装、更新插件
-version = "0.9.3"
-sha256 = "bb7d1eb8df25787a804212d058d180516b5016e863e1ddb44a6d07e622154ce9"
-web = "ede4553ff925656630222d55c3f72bfdf1caaeac6da553947bd3dbf41554998e"
+version = "0.9.4"
+sha256 = "4bd477b939feab394fdc2367b225da9e6c7c1fd00658342ccd6138036fb52ca7"
+web = "27f7609d4d7afff8eb1c4097e8003bcd4be59cdb6399950ba4fae5f192de479c"
 on = true
 fixed = true
 
 [plugins.sso]  # 单点登录：别的程序用这里的账号登录
-version = "0.2.8"
-sha256 = "3447435385023cf91f2091b13fcced676f3cc5a3424a56fbe975cfc57bb78e1d"
-web = "78e6573fae459f09e54de08baaab8c1bdfa57a70b39a43347d9c51cd1aa31c66"
+version = "0.2.9"
+sha256 = "fa3465bd100aea5b6eeda3457eb1f2cdf051056112870129c955ce64405a1e6e"
+web = "13422dd8ba4e73224d0d05a3b635664045ccea60dc912fc99109bcfcbacbf6c4"
 on = false
 
 [plugins.mail]  # 邮件：往一个邮箱寄信，别的插件用它
@@ -95,9 +95,9 @@ web = "e6d6b957e9d473eac0ee3c0a4adf1fc3d5586227c840b8a54b6ac4436aa2156a"
 on = false
 
 [plugins.visitor]  # 访客登录：访客用邮箱或 GitHub 登录，和后台分开
-version = "0.1.4"
-sha256 = "ec3da470b7747eb14bf4483f7a8624225b0b1c4abd8df6ee2d14c4923d6f9ba2"
-web = "b5fb432bb275fa372913ed48d2a5653bebf6806c1d53c083ec4dde58db11d8a5"
+version = "0.1.5"
+sha256 = "c20b667f8b83f81341fab23f9ea8dcddbab51630f25cb2e586bd865ea6ff2941"
+web = "759266c1a0c27710815e5697838ad15495882aef5f20da266121066d9eb842a5"
 on = false
 
 [plugins.sponsor]  # 赞助名单：爱发电的新赞助排好队，点一下就上名单
@@ -113,9 +113,9 @@ web = "43a28d7884fac5aea3f257991fe6b81499cd83935b74527fe75079d102059228"
 on = false
 
 [plugins.collect]  # 收集：软件的用户自愿交内容，收什么由站长定
-version = "0.1.1"
-sha256 = "57cb483450bd58a6e28fcd00fad46a8cffc3dce8f1972433f0f3c8f73b1234c6"
-web = "2f899ad9d34d9189c718ef319544ce1532f3bc209f544c4ebcdc825de788e900"
+version = "0.1.2"
+sha256 = "bf646879be11c1dceb9d0963fa0abc16bd5a5fc89feb0715dce021f719ce943a"
+web = "08f65b3fc774a9338b868ba106341f7b4f98c1601efd84d983d79d1c738d969a"
 on = false
 
 [plugins.database]  # 数据库：看谁占得多，连接够不够，只读
