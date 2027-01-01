@@ -23,6 +23,9 @@ log = logging.getLogger("eavekit")
 YEAR = 31536000  # 秒
 LOCK = 0x65617665  # 升级时拿的锁，换了数就挡不住还在用旧版框架的进程
 
+# 插件管理靠开头这几个字认出没做的步骤，已经发布的也这么认：只能这样写，不翻译
+UNDONE = "没做步骤 "
+
 meta = MetaData()
 # 表名和框架叫什么无关，框架改名不用动它
 done = Table("plugin_migrations", meta, Column("key", String(128), primary_key=True),
@@ -90,7 +93,7 @@ def pending(now: Now, plugins: Sequence[Plugin], extra: Collection[MetaData]) ->
                 out.append(f"缺表 {table.name}")
             else:
                 out += [f"缺列 {table.name}.{c.name}" for c in table.columns if c.name not in now.columns.get(table.name, ())]
-    return out + [f"没做步骤 {k}" for p in plugins for m in p.migrations if (k := f"{p.name}:{m.key}") not in now.done]
+    return out + [f"{UNDONE}{k}" for p in plugins for m in p.migrations if (k := f"{p.name}:{m.key}") not in now.done]
 
 
 def _warn_sqlite(engine: Engine) -> None:

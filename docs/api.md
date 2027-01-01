@@ -5,7 +5,7 @@
 ```python
 from eavekit import CAPABILITIES, PROTOCOL, VERSION, Broken, Command, Host, Kind, Kit, KitError, Migration, Permission, Person
 from eavekit import Plugin, Refuse, Setting, Shown, Task, TaskState, fit, on_sqlite, public
-from eavekit import check, icon, report, sql, testing
+from eavekit import check, i18n, icon, report, sql, testing
 ```
 
 ## Plugin
@@ -53,14 +53,14 @@ from eavekit import check, icon, report, sql, testing
 |---|---|
 | `Permission(key, name, group="")` | 权限点 |
 | `Setting(key, name, default, help="", unit="", group="", choices=(), least=None, most=None, many=False, secret=False, careful=())` | 设置。默认值决定类型，只能是布尔、数字或文字。后面几样见下表 |
-| `Task(name, run, minutes=1, last=False, at="")` | 定时任务，自己提交。`last` 排在同一轮最后；`at="08:00"` 每天到点跑一次，不看 `minutes`，失败了隔 10 分钟再试，最多再试 3 次 |
+| `Task(name, run, minutes=1, last=False, at="", title="")` | 定时任务，自己提交。`name` 存在库里，不能改；`title` 是给人看的名字，不写就显示 `name`。`last` 排在同一轮最后；`at="08:00"` 每天到点跑一次，不看 `minutes`，失败了隔 10 分钟再试，最多再试 3 次 |
 | `TaskState(name, running, started, seconds, error, failed)` | `kit.task_states` 里的一项：最近一次何时跑、多久、出了哪种错、连着失败几次 |
 | `Kind(key, name, look)` | 一种对象。`look(db, user, 编号们)` 返回 `{编号: Shown}`，只给这个人看得到的 |
 | `Shown(title, link="", gone=False)` | 一个对象给人看的样子，`gone` 是取不到 |
 | `Command(name, help, run, options=None)` | 命令行动作。`run(args)` 返回空或 0 是成功，`options(parser)` 加参数 |
 | `Migration(key, run, when="migrate", new_site=False)` | 升级步骤，不用提交。`when="start"` 等旧版停了再做，`new_site=True` 新装也做 |
 | `Person(id, name, active=True)` | `host.people` 返回的人 |
-| `Refuse(why, status=400)` | 业务上做不成，`why` 直接给人看 |
+| `Refuse(why, status=400)` | 业务上做不成，`why` 直接给人看，能换语言的按这次请求的语言回给前端 |
 | `public(why)` | 标明接口公开，放进 `dependencies=[...]` |
 | `KitError` | 装得不对，启动时抛，见[报错对照](troubleshooting.md) |
 | `PROTOCOL` | 框架的协议版本，`(0, 1)` |
@@ -85,6 +85,7 @@ from eavekit import check, icon, report, sql, testing
 | 名字 | 要不要写 | 作用 |
 |---|---|---|
 | `capabilities` | 有才写 | 站点有哪些能力：`machine`、`step_up`、`people`、`storage` |
+| `languages` | 要开英文就写 | 开着哪些语言，第一种是默认的，例如 `("zh-CN", "en")`。不写就只有中文 |
 | `strict` | 不用写 | 测试的假站点是真：正式站点里只记日志的错，在那里报错 |
 | `engine()` | 必须 | 数据库 |
 | `session()` | 必须 | 接口以外用的会话 |
@@ -98,6 +99,7 @@ from eavekit import check, icon, report, sql, testing
 | `client_ip(request)` | 有反向代理就写 | 来的是哪个地址 |
 | `audit(db, user, action, target="", detail="", request=None)` | 有操作记录就写 | 记一条，跟着对方的事务提交 |
 | `notify(db, user_ids, kind, title, body="", link="")` | 有通知就写 | 给人发通知，跟着对方的事务提交 |
+| `languages_of(db, ids)` | 开了几种语言、又有通知就写 | 这几个人各选了哪种语言，`{编号: 语言}`，通知按它分开发。没选的不用给 |
 | `release(db)` | 一般不写 | 等外部之前把连接还回去。有没提交的改动就不还，记一条警告 |
 | `step_up(db, request, user, what)` | 有 `step_up` 就写 | 最近验证过就放行，不然抛错 |
 | `people(db, ids)` | 有 `people` 就写 | 按编号查人，返回 `{编号: Person}` |
@@ -179,6 +181,21 @@ from eavekit import check, icon, report, sql, testing
 
 命令行：`python -m eavekit.check 模块:kit [--api 接口清单.json] [--save]`
 
+## i18n
+
+多语言，规矩见[协议第 3 节](../protocol/plugin.md#多语言试用)，例子见[常用写法](cookbook.md#写成几种语言)。
+
+| 名字 | 作用 |
+|---|---|
+| `of(package)` | 取文字的函数，写成 `T = i18n.of(__package__)`，用 `T("键", 参数=值)` |
+| `Text` | `T()` 给出的文字，本身就是中文，`.to("en")` 换成别的语言 |
+| `local(value, lang="")` | 把列表、字典、dataclass 里能换语言的都换好，接口返回前用。不写 `lang` 就用这次请求的 |
+| `about(plugin)` | 插件的名字和简介，能换语言，没有翻译的就是它写着的 |
+| `current()` | 这次请求用哪种语言 |
+| `use(lang)`、`speaking(lang)` | 定下这次请求用哪种语言；后一个用在 `with` 里，出来就恢复 |
+| `pick(asked, have)` | 照 `Accept-Language` 的写法，从 `have` 里选一种 |
+| `render(text, lang, args)`、`names(text)` | 把参数填进一条文字；一条文字里有哪些参数 |
+
 ## testing
 
 只在测试里用，要装 `httpx`。
@@ -255,5 +272,7 @@ from eavekit import check, icon, report, sql, testing
 每一块要有 `id`、`title`、`component`、`fits`，其余字段原样交给站点。
 
 站点的 `host` 除了 `api` 和 `can`，还可以给 `zone`，站点的时区名，插件照它写时间，没给就按设备的。也可以给插件的小块用：`go(path)` 打开一页，`say(text)` 闪一条提示，`saveSetting(key, value)` 存一项设置，`changed(prefix)` 这个开头的地址存成功过几次。都不是必须的，写法见[协议第 10 节](../protocol/web.md#放在界面的哪里试用)。
+
+`eavekit-web/i18n.js` 是多语言的前端一半：`createT(catalogs, lang)` 给出取文字的函数，`pick(asked, have)` 选语言，`render(text, lang, args)` 填参数，`PLACES_EN` 是公用位置的英文名。不要 Vue。站点的 `host` 可以给 `lang`，现在用的语言。
 
 另一个文件 `eavekit-web/block.js` 导出 `Block` 组件，把一块包起来：坏了不连累别的，出错时发 `failed`。没有样式，要 Vue，不用它的站点不引。

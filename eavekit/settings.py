@@ -4,8 +4,11 @@ import math
 import re
 from typing import Any
 
+from . import i18n
 from .errors import KitError, Refuse
 from .plugin import Setting
+
+T = i18n.of("eavekit")
 
 WORDS = {**dict.fromkeys(("true", "1", "on", "yes", "是", "开", "开启", "打开"), True),
          **dict.fromkeys(("false", "0", "off", "no", "否", "关", "关闭", ""), False)}
@@ -40,11 +43,11 @@ def wrong(s: Setting, value: Any) -> str:
     if s.choices:
         for x in split(value) if s.many else [value]:
             if x not in s.choices:
-                return f"{s.name}只能选择 {'、'.join(map(str, s.choices))}"
+                return T("setting.choices", name=s.name, choices=s.choices)
     if s.least is not None and value < s.least:
-        return f"{s.name}不能小于 {s.least}{s.unit}"
+        return T("setting.least", name=s.name, limit=f"{s.least}{s.unit}")
     if s.most is not None and value > s.most:
-        return f"{s.name}不能大于 {s.most}{s.unit}"
+        return T("setting.most", name=s.name, limit=f"{s.most}{s.unit}")
     return ""
 
 
@@ -78,9 +81,9 @@ def fallback(s: Setting, wrong: bool = True) -> Any:
 
 def clean(s: Setting, value: Any) -> Any:
     """设置页交上来的值 → 该存的值。不合要求就抛 Refuse，原因能直接给人看，里面不带填的值。"""
-    kind = "开关" if isinstance(s.default, bool) else "整数" if isinstance(s.default, int) else "数字" if isinstance(s.default, float) else "文字"
+    kind = "switch" if isinstance(s.default, bool) else "whole" if isinstance(s.default, int) else "number" if isinstance(s.default, float) else "text"
     if value is None or isinstance(value, list | tuple) and not s.many or not isinstance(value, bool | int | float | str | list | tuple):
-        raise Refuse(f"{s.name}须为{kind}", 422)
+        raise Refuse(T(f"setting.kind.{kind}", name=s.name), 422)
     if s.many:
         value = ",".join(split(value if isinstance(value, str) else ",".join(map(str, value))))
     try:
@@ -88,7 +91,7 @@ def clean(s: Setting, value: Any) -> Any:
             raise ValueError
         value = typed(s.default, value if isinstance(value, str) else str(value))
     except (KeyError, ValueError):
-        raise Refuse(f"{s.name}须为{kind}", 422) from None
+        raise Refuse(T(f"setting.kind.{kind}", name=s.name), 422) from None
     if why := wrong(s, value):
         raise Refuse(why, 422)
     return value

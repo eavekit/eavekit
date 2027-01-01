@@ -27,6 +27,7 @@ const kit = createKit({ host: { api, can }, plugins: [notes] })
 | `can(perm)` | 当前这个人有没有权限。不给就都算有，所以有权限之分的站点一定要给 |
 | `api.get(path, params, options)`、`api.post(path, body, options)` | 直接给出数据。`path` 是后端声明的地址，前缀由站点加 |
 | `zone` | 可以不给。站点的时区名，如 `Asia/Shanghai`，写错了显示时间时会报错。页面上的时间照它写，没给就按设备的时区。站点可能晚一点才填上，插件显示时再取，不要提前存下来 |
+| `lang` | 可以不给。现在用哪种语言，如 `zh-CN`、`en`，做成会变的，换了页面就跟着变。没给就是中文 |
 | `options.signal` | 用来取消，站点可以忽略，所以插件要自己丢掉过期的结果 |
 | 出错时 | 抛 `Error`，`message` 能给人看，`status` 是状态码，没连上是 0 |
 
@@ -110,6 +111,21 @@ const blocks = [{
 
 - **现成页面**：插件可以另带一套页面，单独一个包。颜色、字体、间距只用下面这些 CSS 变量，不写死，站点没定义的用包里的默认值：`--ground` 页面的底，`--tile` 块的底，`--ink` 正文，`--soft` 次要的字，`--line` 细边，`--link` 链接，`--sun` 和 `--on-sun` 当前项的底和字，`--good`、`--bad` 对和错的文字，`--round` 圆角，`--sans`、`--mono`、`--head` 正文、代码、标题的字体。变量变了，深浅色跟着变，页面不用知道现在是哪种。
 - **样式不出自己的页面**：插件的页面由站点包在 `<div data-plugin="插件名">` 里。插件的每条样式都写在这个范围下面，例如 `[data-plugin="notes"] h2`，并且放进 `@layer plugin`。站点自己的样式不放进层里，所以总是站点优先。不改 `html`、`body`、`:root`，不用全局的标签选择器，动画名和弹窗的类名以插件名开头。弹窗要挂到页面最外面的，自己带上同样的 `data-plugin`。
+
+### 多语言（试用）
+
+文件和格式跟后端一样，见[第 3 节](plugin.md#多语言试用)。取文字的函数叫 `t`，每次显示时再调，不要提前存下来：
+
+<!-- 片段 -->
+```js
+import { createT } from 'eavekit-web/i18n.js'
+import zh from './locales/zh-CN.json' with { type: 'json' }
+import en from './locales/en.json' with { type: 'json' }
+
+const t = createT({ 'zh-CN': zh, en }, () => host.lang)
+```
+
+块的名字另写一个 `label: () => t('page.title')`，`title` 仍然写中文：旧版框架只认 `title`，新版用时才取 `label`。英文一般比中文长，按钮和标题要能换行或变宽，手机宽度也要看一遍。
 
 ### 还想加的（草稿）
 

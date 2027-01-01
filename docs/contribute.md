@@ -12,9 +12,12 @@
 | `eavekit/after.py` | 提交成功以后才做的事 |
 | `eavekit/protocol.py` | 协议版本，公共位置和事件的名字 |
 | `eavekit/check.py` | 检查插件好不好维护 |
+| `eavekit/i18n.py`、`eavekit/locales/` | 多语言：格式、选语言、框架自己的文字 |
+| `eavekit/i18n_check.py` | 检查插件的文字齐不齐，由 `check.py` 调用 |
 | `eavekit/icon.py` | 过滤插件的图标 |
 | `PROTOCOL.md`、`protocol/` | 协议，前一个是总入口 |
 | `web/index.js` | 前端一半：核对插件，合菜单 |
+| `web/i18n.js` | 多语言的前端一半，和后端用 `tests/i18n-cases.json` 同一份例子核对 |
 
 框架不引用任何站点和插件的代码，后端只依赖 FastAPI 和 SQLAlchemy。
 

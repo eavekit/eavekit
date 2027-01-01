@@ -9,16 +9,17 @@ from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from fastapi import params as _params
 from fastapi.dependencies.models import Dependant
 from sqlalchemy import MetaData
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
+from starlette.requests import HTTPConnection
 from starlette.routing import compile_path
 
 from . import after as _after
-from . import merge, protocol, report, settings, sql, tables, wants
+from . import i18n, merge, protocol, report, settings, sql, tables, wants
 from .cache import Memory
 from .errors import KitError, Refuse
 from .host import Host
@@ -26,6 +27,7 @@ from .jobs import Jobs, Line, TaskState
 from .plugin import Permission, Plugin, Setting, Shown, Task
 
 log = logging.getLogger("eavekit")
+T = i18n.of("eavekit")
 
 _MISSING: Any = object()
 _CLEANUP = (".purged", ".disabled")
@@ -79,10 +81,24 @@ class _Tracked:
                 log.warning("设置 %s 的值 %s 无法识别或不符合要求，已改用 %r", key, "（保密）" if d.secret else repr(got), instead)
             return instead
 
+    def _notify(self, db: Session, user_ids: Iterable[int], kind: str, title: str, body: str = "", link: str = "") -> None:
+        """能换语言的通知，按每个人选的语言分开发。普通文字原样交给站点。"""
+        send, have = self._host.notify, self._host.languages
+        if not isinstance(title, i18n.Text) and not isinstance(body, i18n.Text):
+            return send(db, user_ids, kind, title, body, link)
+        ids, groups = list(dict.fromkeys(user_ids)), dict[str, list[int]]()
+        chosen = self._host.languages_of(db, ids)
+        for i in ids:
+            groups.setdefault(i18n.near(chosen.get(i) or "", have) or have[0], []).append(i)
+        for lang, some in groups.items():
+            send(db, some, kind, i18n.local(title, lang), i18n.local(body, lang), link)
+
     def __getattr__(self, name: str) -> Any:
         got = getattr(self._host, name)
         if name == "audit" and type(self._host).audit is Host.audit and self.service:  # 站点没写，装了防护插件的就由它记
             return getattr(self.service("safety"), "audit", None) or got
+        if name == "notify" and len(self._host.languages) > 1:
+            return self._notify
         if name not in ("user", "short_user", "machine"):
             return got
 
@@ -381,11 +397,14 @@ class Kit:
         def gate(name: str) -> Any:
             def closed() -> None:
                 if name in self.broken:
-                    raise HTTPException(503, "此插件未启动，请在插件管理中查看原因")
+                    raise Refuse(T("plugin.stopped"), 503)
 
             return Depends(closed)
 
-        out = APIRouter()
+        async def speak(asked: HTTPConnection) -> None:  # 要写成 async，同步的在别的线程里跑，定下的语言带不回来
+            i18n.use(i18n.pick(asked.headers.get("accept-language", ""), self.host.languages))
+
+        out = APIRouter(dependencies=[Depends(speak)])
         self.public_routes = []
         for p in self.plugins:
             before = dict(self._paths), list(self.public_routes)
@@ -541,11 +560,11 @@ class Kit:
                         return {}
                     try:
                         with db.begin_nested():
-                            return {i: x for i, x in _method(p, k.look, kind)(db, user, ids).items() if i in ids}
+                            return i18n.local({i: x for i, x in _method(p, k.look, kind)(db, user, ids).items() if i in ids})
                     except Exception:  # noqa: BLE001
                         log.exception("插件 %s 看 %s 出错", p.name, kind)
-                        return dict.fromkeys(ids, Shown("暂时取不到", gone=True))
-        return dict.fromkeys(ids, Shown("已停用的内容", gone=True))
+                        return dict.fromkeys(ids, Shown(i18n.local(T("shown.failed")), gone=True))
+        return dict.fromkeys(ids, Shown(i18n.local(T("shown.off")), gone=True))
 
     def collect(self, name: str) -> list[tuple[Plugin, Any]]:
         """收各个插件在同名属性里声明的东西，例如 collect("notices")，返回 [(插件, 一项)]，没写的跳过。
@@ -784,7 +803,7 @@ class Kit:
     def clean_setting(self, key: str, value: Any) -> tuple[Any, bool]:
         """设置页存之前调用：返回（该存的值，要不要先重新验证身份）。不合要求就抛 Refuse，原因能直接给人看。"""
         if key not in self.host.declared:
-            raise Refuse(f"没有设置 {key}", 404)
+            raise Refuse(T("setting.none", key=key), 404)
         s = self.host.declared[key]
         got = settings.clean(s, value)
         return got, settings.is_careful(s, got)
