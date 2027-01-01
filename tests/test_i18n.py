@@ -167,6 +167,13 @@ def test_notice_goes_out_in_each_language(T):
     assert site.sent == [([1, 2], "老写法", "")]
 
 
+def test_notice_on_a_site_with_only_english(T):
+    site = Site("en")
+    site.languages_of = lambda db, ids: {2: "zh-CN"}
+    Kit(site).host.notify(None, [1, 2], "k", T("full", most=1), "正文")
+    assert site.sent == [([1, 2], "Limit of 1 reached", "正文")]
+
+
 def test_words_others_depend_on():
     """已经发布的插件管理靠这几个字认没做的步骤。"""
     assert tables.UNDONE == "没做步骤 "
@@ -193,6 +200,9 @@ def test_settings_speak_english(T):
     with i18n.speaking("en"), pytest.raises(Refuse) as e:
         settings.clean(Setting("c", "Mode", "a", choices=("a", "b")), "x")
     assert e.value.detail == "Mode must be one of: a, b" and e.value.why == "Mode只能选择 a、b"
+    with pytest.raises(Refuse) as e:
+        settings.clean(Setting("f", "倍数", 1.5, choices=(1.0, 1.5)), 2)
+    assert e.value.detail == "倍数只能选择 1.0、1.5"
 
 
 # ---------------- 检查工具 ----------------

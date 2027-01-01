@@ -43,7 +43,7 @@ def wrong(s: Setting, value: Any) -> str:
     if s.choices:
         for x in split(value) if s.many else [value]:
             if x not in s.choices:
-                return T("setting.choices", name=s.name, choices=s.choices)
+                return T("setting.choices", name=s.name, choices=[str(c) for c in s.choices])  # 先写成文字，1.0 才不会变成 1
     if s.least is not None and value < s.least:
         return T("setting.least", name=s.name, limit=f"{s.least}{s.unit}")
     if s.most is not None and value > s.most:

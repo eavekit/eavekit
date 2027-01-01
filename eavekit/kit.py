@@ -97,7 +97,7 @@ class _Tracked:
         got = getattr(self._host, name)
         if name == "audit" and type(self._host).audit is Host.audit and self.service:  # 站点没写，装了防护插件的就由它记
             return getattr(self.service("safety"), "audit", None) or got
-        if name == "notify" and len(self._host.languages) > 1:
+        if name == "notify" and tuple(self._host.languages) not in ((), (i18n.SOURCE,)):  # 只开英文的也要换
             return self._notify
         if name not in ("user", "short_user", "machine"):
             return got
