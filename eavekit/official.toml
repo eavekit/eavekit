@@ -1,37 +1,37 @@
 # 官方名单，由 tools/official.py 生成，不要手改。这些版本装在一起试过。
 
 [plugins.safety]  # 安全防护：加密存放、限频、封禁、操作记录
-version = "0.1.9"
-sha256 = "472c296cfcbd36b7214ef5d4f5b472cb4c32d7b100a5ac71c8687278a531f7ed"
-web = "409d5c74686f0c2a6421edf096fda7964bdbf206625ce6940a3382c3cc24ec3c"
+version = "0.1.11"
+sha256 = "71052c7b6701fb6bda59e6c4b2054e3e39fae8cbc7538b9b663f287569ef947d"
+web = "587c8e2f039596922423adb2566c0d492a67a57055799cef93c47f560aa36d9a"
 on = true
 fixed = true
 args = { key = "secret:safety_key" }
 
 [plugins.login]  # 登录：通行密钥、动态码，不用密码
-version = "0.2.7"
-sha256 = "a8adabe5113761477ba4af8c713b0a5ffb26846acacb43f30c4be85b8db032e8"
-web = "4439b3b2e30221342ca30df8ba1d4620dc4d9df37f6c8aaf674288ff6158396d"
+version = "0.3.0"
+sha256 = "c40ae0874bb8c68fd980b079ef9dd6675986888037351030bb32c48fc4df235d"
+web = "783e37540845d949f0c3cc7c13d178603d2786710f4801625d25a4d0ccac376c"
 on = true
 fixed = true
 
 [plugins.backup]  # 备份：加密备份、恢复演练、异地备份
-version = "0.2.10"
-sha256 = "e03799871c2c75f927f51944b83c793483687a15b74506562707451773f722f7"
-web = "7dda24f9eaf1443d63acad44ad2d04aa4a216e40ee03ac6286918dcbaef9f40c"
+version = "0.2.11"
+sha256 = "ec7350a2fee40d1e0df7d119194e471e0b2ea86d0f9fcee59077e4ab1b4964e2"
+web = "f28452860ac0fc0ccc62073fe678e6f9bdbf5afca13197a8d6a5277fa25822ec"
 on = true
 
 [plugins.manager]  # 插件管理：在后台开关、安装、更新插件
-version = "0.9.1"
-sha256 = "4222bedba0902c4e7bb406cffffe40b1b0cfbbf461be2f6725dfb5ec91246a9e"
-web = "da1d73afd4c03d8d8b89bc3ead1190f64981779439da19c8556de05c91e8b72e"
+version = "0.9.2"
+sha256 = "7d4f42b7d1af1a748b4a2cba87a39a91f7c3a9ece51fc0eb431acce83d5c6c9c"
+web = "8b02ee2a2b7bacdc240c7216dd14d25d8349bf94aebaa496173671e6e1949afb"
 on = true
 fixed = true
 
 [plugins.sso]  # 单点登录：别的程序用这里的账号登录
-version = "0.2.7"
-sha256 = "43fffe3201b45b91ef6fd620192e848915c6932022bce406d639ec0596b87c51"
-web = "24cd38c43f95e2eb7fe70e347de60fe1701928875df341d878b2684eb32b3d35"
+version = "0.2.8"
+sha256 = "3447435385023cf91f2091b13fcced676f3cc5a3424a56fbe975cfc57bb78e1d"
+web = "78e6573fae459f09e54de08baaab8c1bdfa57a70b39a43347d9c51cd1aa31c66"
 on = false
 
 [plugins.mail]  # 邮件：往一个邮箱寄信，别的插件用它

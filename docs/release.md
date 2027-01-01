@@ -79,9 +79,11 @@ git push origin v0.2.0
 
 ```bash
 python tools/together.py --pg postgresql+psycopg://postgres@127.0.0.1:5432 --mysql mysql+pymysql://root:密码@127.0.0.1:3306   # 全部插件的测试，都用这里的框架跑一遍，前端也交给这里的 createKit 认一遍
-python tools/official.py                                                     # 官方名单换成最新发出来的版本
+python tools/official.py                                                     # 官方名单换成官方更新源里最新的版本
 python tools/official.py --try                                               # 名单里的下载下来，装在一起试
 ```
+
+官方更新源（`eavekit/awesome-eavekit`）自动收录公开插件的每个正式发布，第二条从那里取版本和哈希，再和 Releases 核对，两边不一样就停下。更新源里没有的插件保持原来的版本，要换就写明，例如 `python tools/official.py notes=0.2.7`。更新源只管“最新”，装在一起试过的才写进名单。
 
 第一条最后会说官方名单落后了哪几个。插件发了新版、框架没发的时候，名单可以先不动，跟着下一版框架走。
 
