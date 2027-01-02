@@ -4,9 +4,11 @@ import re
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 
+from . import i18n
 from .errors import KitError
 from .plugin import Plugin
 
+T = i18n.of("eavekit")
 PROJECT = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]+")
 RULE = re.compile(r"(>=|<=|==|!=|<|>) *(\d+(?:\.\d+){0,2})")
 SITE = "site"  # 替代里写它，表示这份能力由站点自己给，不用装
@@ -15,7 +17,7 @@ SITE = "site"  # 替代里写它，表示这份能力由站点自己给，不用
 def number(version: str) -> tuple[int, int, int]:
     """1.2.3 → (1, 2, 3)，不够三段的补 0，后面的 rc1、+eave 不算。"""
     if not (m := re.match(r"\d+(\.\d+){0,2}", version)):
-        raise ValueError(f"版本号要写成 0.2.1 这样，现在是 {version or '空的'}")
+        raise ValueError(T("kit.version.form", got=version or T("kit.empty")))
     got = [int(x) for x in m[0].split(".")]
     return tuple((got + [0, 0, 0])[:3])  # type: ignore[return-value]
 
@@ -40,7 +42,7 @@ def parse(text: str) -> Want:
     parts = [x.strip() for x in rest.split(",")] if rest.strip() else []
     rules = [RULE.fullmatch(x) for x in parts]
     if not PROJECT.fullmatch(project) or not all(rules):
-        raise ValueError(f"依赖要写成「组织/仓库 >=0.2,<0.3」这样，现在是 {text}")
+        raise ValueError(T("kit.wants.form", got=text))
     return Want(project, tuple((m[1], m[2]) for m in rules if m))
 
 
@@ -48,7 +50,7 @@ def of(p: Plugin, what: str) -> list[Want]:
     try:
         return [parse(x) for x in getattr(p, what)]
     except ValueError as e:
-        raise KitError(f"插件 {p.name} 的 {what} 不对：{e}", p.name) from None
+        raise KitError(T("kit.wants.bad", name=p.name, what=what, why=e.args[0]), p.name) from None
 
 
 def lacking(p: Plugin, plugins: Iterable[Plugin], replace: Mapping[str, str]) -> list[str]:
@@ -79,9 +81,9 @@ def check(plugins: Iterable[Plugin], replace: Mapping[str, str], forced: Collect
     for p in plugins:
         if p.project:
             if not PROJECT.fullmatch(p.project):
-                raise KitError(f"插件 {p.name} 的 project 要写成「组织/仓库」，现在是 {p.project}", p.name)
+                raise KitError(T("kit.project.form", name=p.name, got=p.project), p.name)
             if (other := by.setdefault(p.project, p)) is not p:
-                raise KitError(f"插件 {other.name} 和 {p.name} 写着同一个 project", clash=True)
+                raise KitError(T("kit.project.both", a=other.name, b=p.name), clash=True)
     out: dict[str, list[str]] = {}
     for p in plugins:
         of(p, "suggests")
@@ -91,14 +93,14 @@ def check(plugins: Iterable[Plugin], replace: Mapping[str, str], forced: Collect
             if instead == SITE:
                 continue
             if instead not in by:
-                raise KitError(f"插件 {p.name} 依赖 {Want(instead, want.rules if instead == want.project else ())}，但没有装。装上它，或者在站点里写明用什么替代", p.name, instead)
+                raise KitError(T("kit.depends.none", name=p.name, want=Want(instead, want.rules if instead == want.project else ())), p.name, instead)
             try:
                 fits = instead != want.project or want.allows(by[instead].version)
             except ValueError as e:
-                raise KitError(f"插件 {by[instead].name} 的 version 不对：{e}", by[instead].name) from None
+                raise KitError(T("kit.version.bad", name=by[instead].name, why=e.args[0]), by[instead].name) from None
             if not fits:
                 if p.name not in forced:
-                    raise KitError(f"插件 {p.name} 需要 {want}，已安装的是 {by[instead].version}", p.name)
+                    raise KitError(T("kit.depends.version", name=p.name, want=want, have=by[instead].version), p.name)
                 if waived is not None:
                     waived.add(p.name)
             out[p.name].append(by[instead].name)

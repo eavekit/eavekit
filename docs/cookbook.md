@@ -295,14 +295,14 @@ class Kettle(Plugin):
     protocol = "0.1"
     settings = (
         Setting("kettle_heat", "烧到多少", 90, unit="度", least=40, most=100),
-        Setting("kettle_mode", "模式", "省电", choices=("省电", "快烧"), careful=("快烧",)),
+        Setting("kettle_mode", "模式", "eco", choices=("eco", "fast"), labels={"eco": "省电", "fast": "快烧"}, careful=("fast",)),
         Setting("kettle_teas", "常喝的茶", "龙井,普洱", many=True),
     )
 
 
 kit = Kit(Site(), [Kettle()])
 assert kit.host.setting("kettle_teas") == ["龙井", "普洱"]
-assert kit.clean_setting("kettle_mode", "快烧") == ("快烧", True)
+assert kit.clean_setting("kettle_mode", "fast") == ("fast", True)
 try:
     kit.clean_setting("kettle_heat", 120)
 except Refuse as no:
@@ -332,6 +332,14 @@ T = i18n.of(__package__)
 permissions = (Permission("shop:edit", T("perm.edit")),)   # 声明里照样用
 raise Refuse(T("shop.full", most=100), 409)                # 按看的人的语言回给前端
 return i18n.local({"state": T("state.on")})                # 接口自己返回的，包一层
+```
+
+文字要存一阵子，以后换语言看也要对的，另加一列可空的文字存其他语言：
+
+<!-- 片段 -->
+```python
+row.why, row.other = said, i18n.told(said)                 # why 照样是中文
+return i18n.local({"why": i18n.again(row.why, row.other)})
 ```
 
 `pyproject.toml` 的 `package-data` 里加上 `"locales/*.json"`。`eavekit.check` 会查键和参数齐不齐、有没有漏下的中文。规矩见[协议第 3 节](../protocol/plugin.md#多语言试用)，站点怎么开英文见[协议第 9 节](../protocol/site.md#语言试用)。

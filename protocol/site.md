@@ -1,5 +1,7 @@
 # 站点
 
+简体中文 | [English](en/site.md)
+
 [协议](../PROTOCOL.md)的第 9 节：站点要给框架什么，能从框架拿到什么。跟着做一遍的教程是[站点怎么接](../docs/connect-a-site.md)。
 
 ## 9. 站点提供什么
@@ -65,7 +67,7 @@
 
 - `languages` 写开着哪些语言，第一种是默认的，例如 `("zh-CN", "en")`。不写就只有中文，插件有英文也不显示。
 - **每次请求各看各的**：`kit.router()` 里的接口看请求头 `Accept-Language`，在开着的语言里选，先找一样的，再找同一种语言的，都没有用默认的。让人自己选语言的站点，把选的存在这个人名下，前端每次请求都带上这个头。
-- 站点自己写的权限页、设置页和插件管理：`i18n.local(kit.permissions)`、`i18n.local(kit.settings)`、`i18n.about(插件)`。这些接口不在 `kit.router()` 里的，先调 `i18n.use(i18n.pick(请求头, languages))`。
+- 站点自己写的权限页、设置页和插件管理：`i18n.local(kit.permissions)`、`i18n.local(kit.settings)`、`i18n.about(插件)`，没启动的原因用 `i18n.local(kit.broken[短名].why)`。这些接口不在 `kit.router()` 里的，先调 `i18n.use(i18n.pick(请求头, languages))`。
 - **通知按收的人选的语言发**，不看是谁引起的。站点写 `languages_of(db, 编号们)`，没写就都用默认的。
 
 ### 设置（已定）
@@ -85,6 +87,7 @@
 |---|---|
 | `unit`、`group` | 单位，和建议放在哪一组，只用来显示 |
 | `choices` | 只能选这几个，写成一组值 |
+| `labels` | `choices` 里的值显示成什么，`{值: 名称}`，没写的显示值本身。存的、交上来的都是值，不是名称 |
 | `least`、`most` | 数字的范围 |
 | `many=True` | 用逗号隔开的多项，插件读到的是列表，存的仍是文字 |
 | `careful` | 改成哪些值要重新验证身份，`True` 是怎么改都要 |

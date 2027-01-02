@@ -11,7 +11,7 @@ import dataclasses
 import json
 import logging
 import re
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import cache, lru_cache
@@ -242,6 +242,13 @@ def load(package: str) -> dict[str, dict[str, str]]:
     """这个包的 locales 里的全部文字：{语言: {键: 文字}}。"""
     from .errors import KitError
 
+    def no(what: str, file: str, **args: Any) -> str:
+        """框架自己的文字坏了就没法查了，直接写是哪个文件。"""
+        if package == "eavekit":
+            return f"{package} locales/{file}"
+        T = of("eavekit")
+        return T(f"kit.locales.{what}", package=package, file=file, **args)
+
     out: dict[str, dict[str, str]] = {}
     folder = files(package).joinpath("locales")
     for file in sorted(folder.iterdir(), key=lambda x: x.name) if folder.is_dir() else ():
@@ -249,12 +256,12 @@ def load(package: str) -> dict[str, dict[str, str]]:
             try:
                 got = json.loads(file.read_text("utf-8"))
             except ValueError as e:
-                raise KitError(f"{package} 的 locales/{file.name} 不是 JSON：{e}") from e
+                raise KitError(no("json", file.name, why=e)) from e
             if not isinstance(got, dict) or not all(isinstance(x, str) for x in got.values()):
-                raise KitError(f"{package} 的 locales/{file.name} 只能是一层键和文字")
+                raise KitError(no("flat", file.name))
             out[file.name[:-5]] = got
     if SOURCE not in out:
-        raise KitError(f"{package} 没有 locales/{SOURCE}.json，安装包里要带上这个文件夹")
+        raise KitError(no("none", SOURCE))
     return out
 
 
@@ -292,6 +299,59 @@ def local(value: Any, lang: str = "") -> Any:
         return x
 
     return turn(value)
+
+
+# ---------------- 存起来 ----------------
+
+class Words(Text):
+    """各种语言都已经写好的文字，例如从库里读回来的。
+
+    插件里有同样的类，认的时候看有没有 words，不用 isinstance。"""
+
+    words: Mapping[str, str]
+
+    def to(self, lang: str) -> str:
+        return self.words.get(near(lang, (SOURCE, *self.words)), str(self))
+
+
+def _langs(text: str) -> list[str]:
+    if not isinstance(text, Text):
+        return []
+    return [k for k in (text.words if hasattr(text, "words") else text.catalog) if k != SOURCE]
+
+
+def words(text: str, others: Mapping[str, str]) -> str:
+    """text 是中文，others 是 {语言: 文字}。没有别的语言就还是原来的。"""
+    if not text or not (others := {k: x for k, x in others.items() if k != SOURCE and x}):
+        return text
+    out = Words(text)
+    out.words = others
+    return out
+
+
+def told(text: str) -> str | None:
+    """这句话的其他语言，写成 JSON，另存一列。只有中文的是空。
+
+    库里原来那一列照样存中文，读出来再用 again 接上，当时是哪句话以后就还是哪句话。"""
+    other = {k: said for k in _langs(text) if (said := text.to(k)) != text}  # type: ignore[attr-defined]
+    return json.dumps(other, ensure_ascii=False, sort_keys=True) if other else None
+
+
+def again(text: str, said: str | None) -> str:
+    """把 told 存的接回去。"""
+    return words(text, json.loads(said)) if said else text
+
+
+def every(text: str) -> set[str]:
+    """这句话各种语言的写法，找东西、查重名时用。"""
+    return {str(text), *(text.to(k) for k in _langs(text))}  # type: ignore[attr-defined]
+
+
+def join(some: Iterable[str], by: str = "\n") -> str:
+    """几句连成一段，空的不要，各种语言各连各的。by 也可以能换语言。"""
+    have = [x for x in some if x]
+    langs = dict.fromkeys(k for x in (*have, by) for k in _langs(x))
+    return words(by.join(have), {k: local(by, k).join(local(x, k) for x in have) for k in langs})
 
 
 def about(plugin: Any) -> tuple[str, str]:

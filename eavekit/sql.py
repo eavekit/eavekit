@@ -17,7 +17,10 @@ from sqlalchemy.dialects import mysql, postgresql, sqlite
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import Session
 
+from . import i18n
 from .errors import KitError
+
+T = i18n.of("eavekit")
 
 BigId = BigInteger().with_variant(Integer, "sqlite")  # 会自己编号的长整数主键。SQLite 只有 INTEGER 的主键会编号
 SLOTS = 4096  # MySQL 的锁分到这么多格，表最多这么多行
@@ -92,11 +95,11 @@ def ready(engine: Engine) -> None:
     if not is_mysql(engine):
         return
     if not isinstance(engine.dialect.type_compiler_instance, _Roomy):
-        raise KitError("用 MySQL、MariaDB 的站点，建 engine 时要写成 fit(create_engine(...))")
+        raise KitError(T("kit.mysql.fit"))
     with engine.connect() as conn:
         letters, order = conn.execute(text("SELECT @@character_set_database, @@collation_database")).one()
     if letters != "utf8mb4" or "_ci" in order:
-        raise KitError(f"数据库的文字规则是 {letters}、{order}，存不全或者分不清大小写，建库时要写 CHARACTER SET utf8mb4 COLLATE utf8mb4_bin")
+        raise KitError(T("kit.mysql.letters", letters=letters, order=order))
 
 
 # ---------------- 排队 ----------------

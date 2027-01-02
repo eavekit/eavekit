@@ -17,6 +17,7 @@ from sqlalchemy import insert, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from . import i18n
 from .errors import KitError
 from .plugin import Task
 from .tables import clock
@@ -25,6 +26,7 @@ if TYPE_CHECKING:
     from .kit import Kit
 
 log = logging.getLogger("eavekit")
+T = i18n.of("eavekit")
 _lines: "weakref.WeakSet[Line]" = weakref.WeakSet()
 
 
@@ -229,7 +231,7 @@ class Jobs:
 
     def wake(self, name: str) -> None:
         if all(t.name != name for t in self._kit.tasks):
-            raise KitError(f"没有定时任务 {name}")
+            raise KitError(T("kit.task.none", name=name))
         t = next((t for t in self._live() if t.name == name), None)
         if t is None:
             return

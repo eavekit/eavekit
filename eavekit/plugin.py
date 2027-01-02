@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal
 
 from fastapi import APIRouter
@@ -39,6 +39,7 @@ class Setting:
     many: bool = False  # 用逗号隔开的多项。存的仍是一串文字，host.setting 读到的是拆好的列表
     secret: bool = False  # 保密的：页面上只显示填没填，不进日志和接口，由站点用 vault 加密存
     careful: Sequence[Any] | bool = ()  # 改成这里面的值要重新验证身份，True 是怎么改都要
+    labels: Mapping[Any, str] = field(default_factory=dict, hash=False)  # choices 里的值显示成什么，没写的显示值本身。只管显示，存的、读到的都还是值
 
 
 @dataclass(frozen=True)

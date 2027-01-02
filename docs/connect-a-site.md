@@ -1,5 +1,7 @@
 # 站点怎么接
 
+简体中文 | [English](en/connect-a-site.md)
+
 已经有后台的站点不用重来，填几个函数，插件就能住进来。
 
 下面从头接一个有两个人的站点：掌柜什么都能做，伙计只能看。每段都能跑，拼起来就是一个完整的站点。只有自己用的，照抄 [`examples/mysite.py`](../examples/mysite.py) 更省事。
@@ -26,7 +28,7 @@ from fastapi import Body, Depends, FastAPI, Header, HTTPException
 from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine, insert, select
 from sqlalchemy.orm import Session
 
-from eavekit import Host, Kit, fit
+from eavekit import Host, Kit, fit, i18n
 
 log = logging.getLogger(__name__)
 engine = fit(create_engine("sqlite:///shop.db"))
@@ -162,7 +164,8 @@ def just_verified(me) -> bool:
 
 @app.get("/admin/settings")
 def all_settings(me=kit.host.user("site:settings")):
-    return [{"key": s.key, "name": s.name, "help": s.help, "unit": s.unit, "choices": s.choices, "value": shown(s)} for s in kit.settings]
+    return [{"key": s.key, "name": s.name, "help": s.help, "unit": s.unit, "value": shown(s),
+             "choices": [{"value": x, "name": s.labels.get(x, str(x))} for x in s.choices]} for s in i18n.local(kit.settings)]
 
 
 @app.post("/admin/settings/{key}")

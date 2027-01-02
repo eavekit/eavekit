@@ -13,17 +13,18 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from sqlalchemy.schema import CreateColumn
 
-from . import sql
+from . import i18n, sql
 from .errors import KitError
 from .plugin import Migration, Plugin
 
 on_sqlite = sql.fit  # 老名字，有的站点从这里引
 
 log = logging.getLogger("eavekit")
+T = i18n.of("eavekit")
 YEAR = 31536000  # 秒
 LOCK = 0x65617665  # 升级时拿的锁，换了数就挡不住还在用旧版框架的进程
 
-# 插件管理靠开头这几个字认出没做的步骤，已经发布的也这么认：只能这样写，不翻译
+# 插件管理靠开头这几个字认出没做的步骤，已经发布的也这么认：中文只能这样写
 UNDONE = "没做步骤 "
 
 meta = MetaData()
@@ -86,14 +87,14 @@ def plan(now: Now, plugins: Sequence[Plugin], extra: Collection[MetaData], start
 
 
 def pending(now: Now, plugins: Sequence[Plugin], extra: Collection[MetaData]) -> list[str]:
-    out = [f"缺表 {t.name}" for m in extra for t in m.sorted_tables if t.name not in now.tables]
+    out: list[str] = [T("kit.lack.table", name=t.name) for m in extra for t in m.sorted_tables if t.name not in now.tables]
     for p in plugins:
         for table in p.metadata.sorted_tables if p.metadata is not None else ():
             if table.name not in now.tables:
-                out.append(f"缺表 {table.name}")
+                out.append(T("kit.lack.table", name=table.name))
             else:
-                out += [f"缺列 {table.name}.{c.name}" for c in table.columns if c.name not in now.columns.get(table.name, ())]
-    return out + [f"{UNDONE}{k}" for p in plugins for m in p.migrations if (k := f"{p.name}:{m.key}") not in now.done]
+                out += [T("kit.lack.column", name=f"{table.name}.{c.name}") for c in table.columns if c.name not in now.columns.get(table.name, ())]
+    return out + [T("kit.lack.step", name=k) for p in plugins for m in p.migrations if (k := f"{p.name}:{m.key}") not in now.done]
 
 
 def _warn_sqlite(engine: Engine) -> None:
@@ -227,7 +228,7 @@ def _add(engine: Engine, columns: Sequence[Column]) -> list[str]:
     prep, added = engine.dialect.identifier_preparer, []
     for col in columns:
         if not col.nullable and col.server_default is None:
-            raise KitError(f"{col.table.name}.{col.name} 是后加的列，要可空或带 server_default")
+            raise KitError(T("kit.column.added", table=col.table.name, column=col.name))
         if col.unique or col.index or col.foreign_keys:
             log.warning("补上了列 %s.%s，但唯一、索引和外键不会跟着补，要写一个 Migration", col.table.name, col.name)
         with engine.begin() as conn:

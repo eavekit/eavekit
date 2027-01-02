@@ -1,5 +1,7 @@
 # 怎么测一个插件
 
+简体中文 | [English](en/test-a-plugin.md)
+
 框架带着一个假站点，装上插件就能测。模板里每个插件都要过的几条（`tests/test_rules.py`）也写好了，你只管写自己的。
 
 ```bash

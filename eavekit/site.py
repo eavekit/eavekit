@@ -26,10 +26,11 @@ from importlib import metadata
 from pathlib import Path
 from typing import Any
 
-from . import settings, wants, written
+from . import i18n, settings, wants, written
 from .errors import KitError, Refuse
 from .plugin import Plugin
 
+T = i18n.of("eavekit")
 GROUP = "eavekit.plugins"
 KEYS = {"version", "sha256", "web", "path", "on", "fixed", "skip", "force", "settings", "args"}
 OFFICIAL = Path(__file__).with_name("official.toml")
@@ -88,7 +89,7 @@ class SiteFile:
             args = {k: self.secret(v.removeprefix("secret:")) if isinstance(v, str) and v.startswith("secret:") else v for k, v in w.args.items()}
             try:
                 if tolerate and (wrong := self._problem(w)):
-                    raise KitError(f"插件 {w.name} 和配置文件写的对不上：{wrong}")
+                    raise KitError(T("kit.file.differs", name=w.name, why=wrong))
                 plugin = self.kind(w)(**args)
             except Exception as e:  # noqa: BLE001
                 if not tolerate:
@@ -194,8 +195,10 @@ class SiteFile:
 
     def _problem(self, w: Wanted) -> str:
         if w.path:
-            return "" if (self.folder / w.path / "pyproject.toml").is_file() else f"{w.name} 的文件夹 {w.path} 里没有 pyproject.toml"
-        return "" if w.here == w.version else f"{w.name} 需要 {w.version}，{f'已安装的是 {w.here}' if w.here else '未安装'}"
+            return "" if (self.folder / w.path / "pyproject.toml").is_file() else T("kit.file.folder", name=w.name, path=w.path)
+        if w.here == w.version:
+            return ""
+        return T("kit.file.other", name=w.name, want=w.version, have=w.here) if w.here else T("kit.file.none", name=w.name, want=w.version)
 
     def requirements(self) -> str:
         """给 pip --require-hashes 用的清单，只有写了版本的插件。别的依赖由站点自己的锁文件管。"""
@@ -237,7 +240,7 @@ class SiteFile:
 def absent(told: Mapping[str, Any], cause: Exception) -> Plugin:
     """顶替一个引用不了的插件：名字、能力和依赖照它写的，一接上就报错，好让 Kit 说清是谁、连带了谁。told 见 written.py。"""
     def setup(self: Plugin, kit: Any) -> None:
-        raise cause if isinstance(cause, KitError) else KitError(f"插件 {self.name} 引用时出错：{type(cause).__name__}") from cause
+        raise cause if isinstance(cause, KitError) else KitError(T("kit.failed.import", name=self.name, error=type(cause).__name__)) from cause
 
     keep = {k: tuple(v) if isinstance(v, list) else v for k, v in told.items() if k in written.NAMES}
     # 没写协议的照样补上，不然只会说没写协议，盖住真的原因

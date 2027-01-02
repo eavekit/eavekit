@@ -8,7 +8,8 @@
 
 ```text
 eavekit-plugin-notes/
-  README.md           介绍和说明，就这一份
+  README.md           介绍和说明
+  README.en.md        英文说明，可以没有
   CHANGELOG.md        更新日志，每个版本一段
   pyproject.toml      名字、版本、依赖
   eavekit_notes/      后端，图标 icon.svg 也在这里
@@ -132,6 +133,20 @@ pytest && (cd web && node --test)
 ```
 
 徽标服务读不到私有仓库。私有仓库的版本、框架和 Python 写成固定数值，例如 `https://img.shields.io/badge/Python-%E2%89%A5%203.12-blue`，并在测试里和 `pyproject.toml` 核对；测试用 GitHub 自带的 `actions/workflows/check.yml/badge.svg`。公开以后再换成上面的写法。
+
+## 英文说明
+
+可以没有。有的话放在 `README.en.md`，和中文版一节对一节，名称下面互相链接，中文版写第一行，英文版写第二行：
+
+```markdown
+简体中文 | [English](README.en.md)
+[简体中文](README.md) | English
+```
+
+- 以中文版为准，检查和安装包也只看中文版。改了中文版，同一次提交里把英文版也改掉。
+- 九个标题依次写成 What it does、Install and turn on、Dependencies、Settings、Permissions、API、Tables、Disable and remove、Upgrade notes，结尾是 Development 和 License。
+- 界面上的词照 `locales/en.json` 写。「升级记录」不写版本号，只链接更新日志，发版时少改一处。
+- 更新日志只写中文。
 
 ## 更新日志
 
