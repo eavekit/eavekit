@@ -8,7 +8,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import Column, Integer, MetaData, Table, inspect, select
 
-from eavekit import VERSION, Kit, KitError, Migration, Permission, Plugin, Task, site, testing
+from eavekit import VERSION, Kit, KitError, Migration, Permission, Plugin, Task, i18n, site, testing
 
 MAIL = "eavekit/eavekit-plugin-mail"
 
@@ -319,4 +319,20 @@ def test_start_errors_are_not_quoted(tmp_path):
     kit.router()
     kit.start()
     assert kit.broken["a"].why == "插件 a 启动时出错：KitError"
+    kit.stop()
+
+
+def test_start_errors_meant_for_people_are_shown(tmp_path):
+    """特意用 T() 写的原因照着显示，能换语言。升级时也一样。"""
+    def bad(*_):
+        raise KitError(i18n.words("请先填写密钥", {"en": "Enter the key first"}))
+
+    meta = MetaData()
+    Table("b_items", meta, Column("id", Integer, primary_key=True))
+    kit = Kit(testing.Site(tmp_path, {"people"}), [make("a", start=bad), make("b", metadata=meta, migrations=(Migration("x", bad, new_site=True),))], tolerate=True)
+    with pytest.raises(KitError, match="没有全成：b"):
+        kit.prepare()
+    kit.router()
+    kit.start()
+    assert {n: (b.why, i18n.local(b.why, "en")) for n, b in kit.broken.items()} == dict.fromkeys("ab", ("请先填写密钥", "Enter the key first"))
     kit.stop()

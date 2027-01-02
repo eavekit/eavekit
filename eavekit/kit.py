@@ -195,6 +195,11 @@ class Broken:
     because: str = ""
 
 
+def _meant(e: BaseException) -> str:
+    """启动和升级时抛的，特意用 T() 写给人看的原因才照着显示。别的话里可能带着连接地址，只写类型。"""
+    return e.why if isinstance(e, KitError) and isinstance(e.why, i18n.Text) else ""
+
+
 GUARDS = frozenset({"login", "safety", "access"})  # 守门的能力：提供它们的坏了，后台不能照常开门，也不许强制加载
 
 
@@ -653,7 +658,7 @@ class Kit:
         bad: list[str] = []
 
         def failed(p: Plugin, e: Exception) -> None:
-            self._break(p, T("kit.failed.upgrade", name=p.name, error=type(e).__name__), e)
+            self._break(p, _meant(e) or T("kit.failed.upgrade", name=p.name, error=type(e).__name__), e)
             bad.append(p.name)
 
         tables.upgrade(engine or self.host.engine(), self.plugins, self._extra, start, failed if self.tolerate else None, self.broken)
@@ -734,7 +739,7 @@ class Kit:
                         raise
                     up.remove(p)
                     self._quietly_stop(p)
-                    self._break(p, late.why if late and e is late else T("kit.failed.start", name=p.name, error=type(e).__name__), e)
+                    self._break(p, late.why if late and e is late else _meant(e) or T("kit.failed.start", name=p.name, error=type(e).__name__), e)
         except Exception:
             self._stop(up, 5)
             raise

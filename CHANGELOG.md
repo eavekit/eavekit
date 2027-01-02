@@ -10,6 +10,7 @@
 
 - `Setting` 可以写 `labels`，即选项的显示名称，支持多种语言。`choices` 和已保存的值不变，没写 `labels` 的设置和以前一样。
 - 安装和启动时的 `KitError` 有英文，插件自己的也可以用 `T()` 写。新增 `KitError.why`，可以换语言，`str(e)` 仍为中文。`kit.broken`、`kit.pending()` 中的原因同样可以换语言。
+- 允许跳过坏插件时，`start` 和升级步骤中用 `T()` 写的 `KitError` 会显示原因。其他错误仍只显示类型。
 - `eavekit.i18n` 新增 `told`、`again`、`words`、`join`、`every`，用于保存和拼接有多种语言的文字。各插件自己写的同类代码可以照常使用，也能与它互相识别。
 - `eavekit.check` 会核对 `KitError` 中 `T()` 的键和参数。
 - 未升级的数据库、依赖等提示中，并列的项目统一用顿号隔开。
