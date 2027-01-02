@@ -1,9 +1,9 @@
 # 官方名单，由 tools/official.py 生成，不要手改。这些版本装在一起试过。
 
 [plugins.safety]  # 安全防护：加密存放、限频、封禁、操作记录
-version = "0.1.12"
-sha256 = "b47d459565bb07170687c4d3a6cb3c766d1dec76c99dc3664def192edeb1e704"
-web = "0ca2d85680ba36f31798e0ac402f71f68b0463c41331c0a871af702cd9effc5b"
+version = "0.1.13"
+sha256 = "79d962f7cb23c2e556d7b81151a0762a88568e33cfef2f0f7196ad6862e74769"
+web = "fe9db2be6321a5f1c83f68e4275b6b620f915dc50f6dc1779a7dcd686e7bfbb7"
 on = true
 fixed = true
 args = { key = "secret:safety_key" }
@@ -22,9 +22,9 @@ web = "f65ef9ede717d87c0fe395e8fc851fa011fdc8b4f2d5ce2d38446e56129c54d5"
 on = true
 
 [plugins.manager]  # 插件管理：在后台开关、安装、更新插件
-version = "0.9.6"
-sha256 = "91e72500622cf9a1106c71442a3c6f769bfb489220b599f89aedf71ea95a5de2"
-web = "3ce8fd327067047f39e6d6d221d5e98965628762547365f3aba40b1b0fbeab0c"
+version = "0.9.7"
+sha256 = "d624478e881f4d06f37c42b47f402ffbee73adeed511d251ef4a59476b99b0ed"
+web = "e3a998b763e561b4e5e884922cf866612036046e0454ace52af91426fad34925"
 on = true
 fixed = true
 
@@ -35,9 +35,9 @@ web = "cc9a8ee58723625e432b372aeda3e568056675beb7cffa5628c4a5306dc76454"
 on = false
 
 [plugins.mail]  # 邮件：往一个邮箱寄信，别的插件用它
-version = "0.2.9"
-sha256 = "50ae210c1588ad54bda4c6fb57987406019d20fc253dde4cdbab4f26760043a7"
-web = "75a95c7895f8f37b2b43e444f2d82fa2194669319fd1ea654c878209c97ae9b5"
+version = "0.2.10"
+sha256 = "3f8d89e631d311ca688844d7e5e2107bc25382c20da0fae02193aa5a406f203f"
+web = "7803af5e1c3c5261a7a85831c3e6f0c749e7e924fc9a2fde1d583c0f18539917"
 on = false
 
 [plugins.alerts]  # 告警：哪里不对，马上通知
@@ -95,15 +95,15 @@ web = "a0ddff1207266a73dfacc68b8161832c54d9891e10a828b329e219c437f3f6b1"
 on = false
 
 [plugins.visitor]  # 访客登录：访客用邮箱或 GitHub 登录，和后台分开
-version = "0.1.6"
-sha256 = "d4719e9defdc15539cef242b86381ab987901ee3999a79885db9b1553facffbc"
-web = "e231f70533f2084f508666ce4d26690b320c0f507eec8ca411f043e4f98f1721"
+version = "0.1.7"
+sha256 = "3051fc21b055d3f4fea10de5ba0c581a5e4fd1dbc5123dd61bad2f4edeb6ab97"
+web = "ccbfdde85a10b3f0431f045966c5c24fd4571583953fa869cba23992645ee9a6"
 on = false
 
 [plugins.sponsor]  # 赞助名单：爱发电的新赞助排好队，点一下就上名单
-version = "0.3.2"
-sha256 = "4cf6f86c4691e718a29421d41bb8298a7f60c874d79f48d5a89ba266b6188eeb"
-web = "579c14ac06d617d883877739cd148176864fde5e5ea35429a45492b937acd290"
+version = "0.3.3"
+sha256 = "22397bcea7c36ff44bf93690597b1650af3e0dca64f451ccb748962a6ef3fa6f"
+web = "ddb8da4b82c47f8b2400884efac9125b48026c7b9b0d62f743c8b69eaf338e12"
 on = false
 
 [plugins.downloads]  # 软件下载：安装包放在自己网站上，自动取新版
