@@ -47,9 +47,9 @@ web = "e3ae6f6d893fa4a134acc6b2e0e82fe802f6acee9865280afda5ff3ea1e2bfdd"
 on = false
 
 [plugins.comments]  # 评论：网站上的评论，先审后发
-version = "0.3.7"
-sha256 = "64b055ea708e0dc8bb808155e84949946f270fcdc3bfc51873ab8800e9762a5e"
-web = "09707ec42bc89d2da23c8f54056dc809f7eec30130521690ace29b40199f659a"
+version = "0.4.0"
+sha256 = "fdcb972c7377891f86b959087c56eee51cb85ab1ff11edfe875dd2628bb0fb34"
+web = "a6afd75a27697ef2f31899a504fa51d8d835cda14fe4e6e27495e03cc5c212f5"
 on = false
 
 [plugins.publish]  # 发布：把内容送到 GitHub 仓库
@@ -83,9 +83,9 @@ web = "e1c53b6debb22f3e25fe63982d311818ff5029270d1c2523ed475d0925a32902"
 on = false
 
 [plugins.drive]  # 网盘：文件夹、历史版本、回收站、预览
-version = "0.2.4"
-sha256 = "7fa59891a26cd9f98c6236467ac92f84517a0042a50669986483e01979e14cf9"
-web = "273dba500dcb46418d7bf46bc8e5112b889d7b274544988a66c205545acdbce7"
+version = "0.2.5"
+sha256 = "cc46a84698c8c910469bdb3f04198f937fd3333b3d6286f1e9cf86257d63f71d"
+web = "49466c868fe1352bc893d9fb922b0874d291e571be101fc4f31e4e98c2445e5b"
 on = false
 
 [plugins.photos]  # 照片识别：网盘里的照片按人、事件、地点归好
