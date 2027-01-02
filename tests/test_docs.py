@@ -17,7 +17,8 @@ from eavekit import Host, Kit, Plugin, check, i18n, icon
 
 ROOT = Path(__file__).parent.parent
 sys.path.append(str(ROOT / "examples"))
-PAGES = [ROOT / "README.md", ROOT / "PROTOCOL.md", ROOT / "CHANGELOG.md", *(p for where in ("protocol", "docs", "examples") for p in sorted((ROOT / where).glob("*.md")))]
+PAGES = [ROOT / "README.md", ROOT / "README.en.md", ROOT / "PROTOCOL.md", ROOT / "CHANGELOG.md",
+         *(p for where in ("protocol", "docs", "docs/en", "examples") for p in sorted((ROOT / where).glob("*.md")))]
 FENCE = re.compile(r"^(`{3,})(\w*)\n(.*?)^\1$", re.M | re.S)
 PIECE = "<!-- 片段 -->\n"  # 写在前面，说明这一段单独跑不了
 
@@ -84,6 +85,20 @@ def test_links_are_there(page):
         if not to.exists() or anchor and anchor not in anchors(to):
             bad.append(link[0] or link[1])
     assert bad == []
+
+
+ENGLISH = [(ROOT / "README.en.md", ROOT / "README.md"), *((p, ROOT / "docs" / p.name) for p in sorted((ROOT / "docs/en").glob("*.md")))]
+
+
+@pytest.mark.parametrize("page,source", ENGLISH, ids=lambda p: title(p))
+def test_english_keeps_up(page, source):
+    """英文那份和中文互相链接，节数、表格行数、代码段数一样；除了语言链接，正文里没有漏下的中文。"""
+    en, zh = page.read_text("utf-8"), source.read_text("utf-8")
+    assert f"]({os.path.relpath(source, page.parent)})" in en and f"]({os.path.relpath(page, source.parent)})" in zh
+    shape = lambda p: (len(re.findall(r"^#+ ", prose(p), re.M)), len(re.findall(r"^\|", prose(p), re.M)), [m[2] for m in FENCE.finditer(p.read_text("utf-8"))])
+    assert shape(page) == shape(source)
+    left = re.sub(r"\]\([^)]*\)", "]", en).replace("[简体中文]", "").replace("(屋檐)", "").replace(PIECE, "")
+    assert re.findall(r".*[一-鿿].*", left) == []
 
 
 def test_protocol_is_whole():
