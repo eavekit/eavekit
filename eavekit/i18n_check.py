@@ -21,7 +21,7 @@ SKIP = re.compile(r"(?:#|//) *i18n: *\S")
 # 引号里的排在注释前面，网址里的 // 才不会当成注释
 JS = re.compile(r"""(?P<s>'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|(?P<c>//[^\n]*|/\*.*?\*/)""", re.S)
 JS_USE = re.compile(r"(?<![\w.$])t\(\s*(?:'([^'\n]*)'|\"([^\"\n]*)\"|`([^`$]*)(\$\{)?|(?=[^'\"`\s)]))")
-NOT_SHOWN = {"KitError", "public"}  # 写给开发者看的
+NOT_SHOWN = {"KitError", "public"}  # 写给开发者看的，写中文也行
 DECLARED = {"title", "about", "tags"}  # 插件类里的要直接写出来，打包工具读源码；翻译写在 plugin.title、plugin.about
 
 
@@ -118,6 +118,9 @@ def _python(file: Path, name: str, words: dict[str, str], used: Used, out: list[
         if isinstance(node, ast.Call):
             called = _called(node)
             if called in NOT_SHOWN or isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name) and node.func.value.id in ("log", "logger"):
+                for x in ast.walk(node):  # 里面的 T 照样核对
+                    if isinstance(x, ast.Call) and _called(x) == "T":
+                        visit(x)
                 return
             if called == "T" and node.args:
                 keys = _keys(node.args[0], used)

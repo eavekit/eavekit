@@ -26,7 +26,7 @@ from fastapi import Body, Depends, FastAPI, Header, HTTPException
 from sqlalchemy import Column, Integer, MetaData, String, Table, create_engine, insert, select
 from sqlalchemy.orm import Session
 
-from eavekit import Host, Kit, fit
+from eavekit import Host, Kit, fit, i18n
 
 log = logging.getLogger(__name__)
 engine = fit(create_engine("sqlite:///shop.db"))
@@ -162,7 +162,8 @@ def just_verified(me) -> bool:
 
 @app.get("/admin/settings")
 def all_settings(me=kit.host.user("site:settings")):
-    return [{"key": s.key, "name": s.name, "help": s.help, "unit": s.unit, "choices": s.choices, "value": shown(s)} for s in kit.settings]
+    return [{"key": s.key, "name": s.name, "help": s.help, "unit": s.unit, "value": shown(s),
+             "choices": [{"value": x, "name": s.labels.get(x, str(x))} for x in s.choices]} for s in i18n.local(kit.settings)]
 
 
 @app.post("/admin/settings/{key}")

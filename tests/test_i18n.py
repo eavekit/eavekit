@@ -11,7 +11,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 
-from eavekit import Host, Kit, KitError, Permission, Plugin, Refuse, Setting, i18n, i18n_check, public, tables
+from eavekit import Host, Kit, KitError, Permission, Plugin, Refuse, Setting, i18n, i18n_check, public, site, tables
 
 CASES = json.loads((Path(__file__).parent / "i18n-cases.json").read_text("utf-8"))  # 和前端同一份
 
@@ -176,11 +176,11 @@ def test_notice_on_a_site_with_only_english(T):
 
 def test_words_others_depend_on():
     """已经发布的插件管理靠这几个字认没做的步骤。"""
-    assert tables.UNDONE == "没做步骤 "
+    assert tables.UNDONE == "没做步骤 " == i18n.load("eavekit")["zh-CN"]["kit.lack.step"].removesuffix("{name}")
 
 
 def test_framework_has_both():
-    """框架自己给人看的文字，两种语言都齐，代码里用的都有。KitError 是写给装站点的人看的，只有中文。"""
+    """框架自己给人看的文字，两种语言都齐，代码里用的都有。"""
     here, out, used = Path(i18n.__file__).parent, [], i18n_check.Used()
     found = i18n_check._catalogs(here / "locales", out)
     i18n_check._compare(here / "locales", found, out)
@@ -203,6 +203,85 @@ def test_settings_speak_english(T):
     with pytest.raises(Refuse) as e:
         settings.clean(Setting("f", "倍数", 1.5, choices=(1.0, 1.5)), 2)
     assert e.value.detail == "倍数只能选择 1.0、1.5"
+
+
+def test_choices_have_names(T):
+    """名称只管显示，存的、读到的都还是值。"""
+    mode = Setting("mode", "方式", "watch", choices=("watch", "enforce", "x"), labels={"watch": T("full", most=1), "enforce": "拦截"})
+    assert hash(mode) and i18n.local(mode, "en").labels == {"watch": "Limit of 1 reached", "enforce": "拦截"} and i18n.local(mode, "en").choices == mode.choices
+    kit = Kit(Host(), [type("P", (Plugin,), {"name": "p", "protocol": "0.1", "settings": (mode,)})()])
+    assert kit.clean_setting("mode", "enforce") == ("enforce", False) and kit.host.setting("mode") == "watch"
+    with i18n.speaking("en"), pytest.raises(Refuse) as e:
+        kit.clean_setting("mode", "拦截")
+    assert e.value.detail == "方式 must be one of: Limit of 1 reached, 拦截, x" and e.value.why == "方式只能选择 已满 1 条、拦截、x"
+
+
+@pytest.mark.parametrize("more,zh,en", [
+    ({"labels": {"c": "丙"}}, "的 labels 里有 choices 没有的 c", "has labels that aren't in choices: c"),
+    ({"default": "c"}, "的默认值不合自己的要求：乙只能选择 a", "has a default that breaks its own rules: 乙 must be one of: a"),
+])
+def test_bad_setting_says_why_in_both(more, zh, en):
+    s = Setting(**{"key": "k", "name": "乙", "default": "a", "choices": ("a",), **more})
+    with pytest.raises(KitError) as e:
+        Kit(Host(), [type("P", (Plugin,), {"name": "p", "protocol": "0.1", "settings": (s,)})()])
+    assert str(e.value) == f"插件 p 的设置 k {zh}" and i18n.local(e.value.why, "en") == f"Setting k of plugin p {en}"
+
+
+def test_broken_speaks_english(T):
+    """没启动的原因能换语言，不管是框架说的、插件自己说的，还是连带的。"""
+    def make(name_, **more):
+        return type(name_, (Plugin,), {"name": name_, "protocol": "0.1", "project": f"x/{name_}", "version": "0.1.0", **more})()
+
+    def own(self, kit):
+        raise KitError(T("full", most=2))
+
+    def odd(self, kit):
+        raise RuntimeError("里面的细节")
+
+    kit = Kit(Host(), [make("fine"), make("own", setup=own), make("odd", setup=odd), make("after", depends=("x/own >=0.1",)),
+                       make("need", needs=("vault", "mail")), make("old", protocol="0.9"),
+                       site.absent({"name": "gone"}, ImportError("细节")), make("range", depends=("x/fine >=2",)), make("typo", depends=("fine",))], tolerate=True)
+    said = {k: (str(b.why), i18n.local(b.why, "en")) for k, b in kit.broken.items()}
+    assert said == {
+        "own": ("已满 2 条", "Limit of 2 reached"),
+        "odd": ("插件 odd 接上时出错：RuntimeError", "Plugin odd failed while being set up: RuntimeError"),
+        "after": ("插件 after 依赖 x/own >=0.1，但没有装。装上它，或者在站点里写明用什么替代",
+                  "Plugin after depends on x/own >=0.1, which isn't installed. Install it, or tell the site what replaces it"),
+        "need": ("插件 need 要用 vault、mail，这个站点没有提供，也没有插件提供",
+                 "Plugin need needs vault, mail, but neither this site nor any plugin provides it"),
+        "old": ("插件 old 需要插件协议 0.9，框架当前为 0.1", "Plugin old needs plugin protocol 0.9, but the framework has 0.1"),
+        "gone": ("插件 gone 引用时出错：ImportError", "Plugin gone failed while being imported: ImportError"),
+        "range": ("插件 range 需要 x/fine >=2，已安装的是 0.1.0", "Plugin range needs x/fine >=2, but 0.1.0 is installed"),
+        "typo": ("插件 typo 的 depends 不对：依赖要写成「组织/仓库 >=0.2,<0.3」这样，现在是 fine",
+                 "The depends of plugin typo isn't valid: A dependency should look like organization/repository >=0.2,<0.3, but it's fine"),
+    }
+
+
+def test_kept_in_both(T):
+    """存中文，另存一份别的语言，读出来还能换。"""
+    full, only = T("full", most=3), T("only")
+    said = i18n.told(full)
+    assert json.loads(said) == {"en": "Limit of 3 reached"} and (i18n.told(only), i18n.told("普通")) == (None, None)
+    back = i18n.again(str(full), said)
+    assert back == full and i18n.told(back) == said and i18n.local([back, i18n.again("普通", None)], "en") == ["Limit of 3 reached", "普通"]
+    assert i18n.every(back) == {"已满 3 条", "Limit of 3 reached"} and i18n.every("普通") == {"普通"}
+    for again in (copy.deepcopy(back), pickle.loads(pickle.dumps(back))):
+        assert again.to("en") == "Limit of 3 reached"
+    both = i18n.join([back, "", "普通", T("full", most=1)], "；")
+    assert both == "已满 3 条；普通；已满 1 条" and both.to("en") == "Limit of 3 reached；普通；Limit of 1 reached"
+    assert i18n.join(["甲", "乙"]) == "甲\n乙" and i18n.told(i18n.join(["甲", "乙"])) is None and i18n.join([]) == ""
+    assert i18n.words("备份", {"zh-CN": "不用它", "en": ""}) == "备份" and i18n.told(i18n.words("备份", {"en": "Backup"})) == '{"en": "Backup"}'
+
+
+def test_knows_the_copies_in_plugins():
+    """已经发布的插件各有一份同样的类，互相要认得。"""
+    class Words(i18n.Text):
+        def to(self, lang):
+            return self.words.get(i18n.near(lang, (i18n.SOURCE, *self.words)), str(self))
+
+    theirs = Words("备份")
+    theirs.words = {"en": "Backup"}
+    assert i18n.told(theirs) == '{"en": "Backup"}' and i18n.join([theirs, "x"]).to("en") == "Backup\nx" and i18n.every(theirs) == {"备份", "Backup"}
 
 
 # ---------------- 检查工具 ----------------
@@ -277,6 +356,7 @@ ZH, EN, CODE, WEB = "eavekit_shop/locales/zh-CN.json", "eavekit_shop/locales/en.
     (CODE, GOOD[CODE].replace('T("left", n=3)', 'T("lost")'), "缺 lost"),
     (CODE, GOOD[CODE].replace('T("left", n=3)', 'T("left", m=3)'), "left 的参数对不上：m、n"),
     (CODE, GOOD[CODE].replace('T("left", n=3)', 'f"剩{db}"'), "还有直接写着的中文：剩"),
+    (CODE, GOOD[CODE].replace('T("left", n=3)', 'KitError(T("lost"))'), "缺 lost"),
     (CODE, GOOD[CODE].replace('T("left", n=3)', "T(db)"), "T 的键要直接写出来"),
     (CODE, GOOD[CODE].replace("  # i18n: 存在库里", ""), "还有直接写着的中文：开"),
     (WEB, GOOD[WEB] + "const e = `共 ${a} 个`\n", "web/index.js:7 还有直接写着的中文"),

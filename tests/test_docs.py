@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 import eavekit
-from eavekit import Host, Kit, Plugin, check, icon
+from eavekit import Host, Kit, Plugin, check, i18n, icon
 
 ROOT = Path(__file__).parent.parent
 sys.path.append(str(ROOT / "examples"))
@@ -132,10 +132,22 @@ def test_arguments_are_right():
 
 def errors():
     """每一种 KitError 里固定不变的字，变化的地方断开。"""
+    words = i18n.load("eavekit")[i18n.SOURCE]
+
+    def fixed(text):
+        return [p if isinstance(p, str) else None for p in i18n.parse(text)]
+
+    yield from (("i18n.py", key, fixed(text)) for key, text in words.items() if key.startswith("kit.locales."))
     for file in sorted((ROOT / "eavekit").glob("*.py")):
         for node in ast.walk(ast.parse(file.read_text("utf-8"))):
             if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "KitError" and node.args:
                 said = node.args[0].left if isinstance(node.args[0], ast.BinOp) else node.args[0]
+                if isinstance(said, ast.Call):
+                    if getattr(said.func, "id", "") == "T":
+                        yield file.name, node.lineno, fixed(words[said.args[0].value])
+                    else:
+                        assert file.name == "i18n.py", f"{file.name}:{node.lineno} 看不出写了什么"
+                    continue
                 parts = said.values if isinstance(said, ast.JoinedStr) else [said]
                 yield file.name, node.lineno, [p.value if isinstance(p, ast.Constant) else None for p in parts]
 

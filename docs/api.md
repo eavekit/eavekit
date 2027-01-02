@@ -52,7 +52,7 @@ from eavekit import check, i18n, icon, report, sql, testing
 | 名字 | 内容 |
 |---|---|
 | `Permission(key, name, group="")` | 权限点 |
-| `Setting(key, name, default, help="", unit="", group="", choices=(), least=None, most=None, many=False, secret=False, careful=())` | 设置。默认值决定类型，只能是布尔、数字或文字。后面几样见下表 |
+| `Setting(key, name, default, help="", unit="", group="", choices=(), least=None, most=None, many=False, secret=False, careful=(), labels={})` | 设置。默认值决定类型，只能是布尔、数字或文字。后面几样见下表 |
 | `Task(name, run, minutes=1, last=False, at="", title="")` | 定时任务，自己提交。`name` 存在库里，不能改；`title` 是给人看的名字，不写就显示 `name`。`last` 排在同一轮最后；`at="08:00"` 每天到点跑一次，不看 `minutes`，失败了隔 10 分钟再试，最多再试 3 次 |
 | `TaskState(name, running, started, seconds, error, failed)` | `kit.task_states` 里的一项：最近一次何时跑、多久、出了哪种错、连着失败几次 |
 | `Kind(key, name, look)` | 一种对象。`look(db, user, 编号们)` 返回 `{编号: Shown}`，只给这个人看得到的 |
@@ -62,10 +62,10 @@ from eavekit import check, i18n, icon, report, sql, testing
 | `Person(id, name, active=True)` | `host.people` 返回的人 |
 | `Refuse(why, status=400)` | 业务上做不成，`why` 直接给人看，能换语言的按这次请求的语言回给前端 |
 | `public(why)` | 标明接口公开，放进 `dependencies=[...]` |
-| `KitError` | 装得不对，启动时抛，见[报错对照](troubleshooting.md) |
+| `KitError(why, plugin="", lacks="", clash=False)` | 装得不对，启动时抛，见[报错对照](troubleshooting.md)。`e.why` 能换语言，`str(e)` 是中文 |
 | `PROTOCOL` | 框架的协议版本，`(0, 1)` |
 | `VERSION` | 框架自己的版本 |
-| `Broken(plugin, why, because="")` | 没启动的插件：给人看的原因，和是因为哪个插件连带的 |
+| `Broken(plugin, why, because="")` | 没启动的插件：给人看的原因，能换语言，和是因为哪个插件连带的 |
 | `CAPABILITIES` | 协议里的各种能力，和给人看的说法 |
 | `fit(engine)` | 站点建好 engine 马上包一层：`fit(create_engine(...))`，几种数据库就一个脾气 |
 | `on_sqlite(engine)` | `fit` 的老名字，照样能用 |
@@ -74,6 +74,7 @@ from eavekit import check, i18n, icon, report, sql, testing
 
 - `unit` 单位，`group` 放在设置页哪一组，只管显示。
 - `choices` 只能选这几个，`least`、`most` 是数字的范围。存着的不合要求，读到默认值。
+- `labels` 是 `choices` 里的值显示成什么，`{值: 名称}`，名称可以用 `T()` 写成几种语言。只管显示，存的、插件读到的都还是值；没写的显示值本身。
 - `many=True` 是用逗号隔开的多项，存的是文字，读到的是列表。
 - `secret=True` 是保密的：页面上只显示填没填，默认值只能是空文字，站点要有 `vault`。
 - `careful` 是改成哪些值要重新验证身份，`True` 是怎么改都要。
@@ -190,6 +191,11 @@ from eavekit import check, i18n, icon, report, sql, testing
 | `of(package)` | 取文字的函数，写成 `T = i18n.of(__package__)`，用 `T("键", 参数=值)` |
 | `Text` | `T()` 给出的文字，本身就是中文，`.to("en")` 换成别的语言 |
 | `local(value, lang="")` | 把列表、字典、dataclass 里能换语言的都换好，接口返回前用。不写 `lang` 就用这次请求的 |
+| `told(text)`、`again(text, said)` | 要存进库的：原来那一列照样存中文，`told` 给出其他语言的写法，另存一列，只有中文的是空；读出来用 `again` 接上 |
+| `words(text, others)` | 已经有各种语言写法的，合成一条：`words("备份", {"en": "Backup"})` |
+| `join(some, by="\n")` | 几句连成一段，各种语言各连各的，空的不要 |
+| `every(text)` | 这句话各种语言的写法，搜索、查重名时用 |
+| `Words` | `again`、`words`、`join` 给出的文字，也是 `Text` |
 | `about(plugin)` | 插件的名字和简介，能换语言，没有翻译的就是它写着的 |
 | `current()` | 这次请求用哪种语言 |
 | `use(lang)`、`speaking(lang)` | 定下这次请求用哪种语言；后一个用在 `with` 里，出来就恢复 |

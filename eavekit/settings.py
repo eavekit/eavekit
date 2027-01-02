@@ -43,7 +43,7 @@ def wrong(s: Setting, value: Any) -> str:
     if s.choices:
         for x in split(value) if s.many else [value]:
             if x not in s.choices:
-                return T("setting.choices", name=s.name, choices=[str(c) for c in s.choices])  # 先写成文字，1.0 才不会变成 1
+                return T("setting.choices", name=s.name, choices=[s.labels.get(c, str(c)) for c in s.choices])  # 先写成文字，1.0 才不会变成 1
     if s.least is not None and value < s.least:
         return T("setting.least", name=s.name, limit=f"{s.least}{s.unit}")
     if s.most is not None and value > s.most:
@@ -107,18 +107,20 @@ def is_careful(s: Setting, value: Any) -> bool:
 def check(plugin: str, s: Setting) -> None:
     """声明本身写得对不对，启动时就说。"""
     def no(why: str) -> KitError:
-        return KitError(f"插件 {plugin} 的设置 {s.key} {why}")
+        return KitError(T("setting.bad", name=plugin, key=s.key, why=why))
 
     if not isinstance(s.default, bool | int | float | str):
-        raise no("没有写默认值，或类型不对")
+        raise no(T("setting.bad.default"))
     number = isinstance(s.default, int | float) and not isinstance(s.default, bool)
     if (s.least is not None or s.most is not None) and not number:
-        raise no("写了 least 或 most，默认值要是数字")
+        raise no(T("setting.bad.number"))
     if s.many and not isinstance(s.default, str):
-        raise no("写了 many，默认值要是文字")
+        raise no(T("setting.bad.many"))
     if s.secret and s.default != "":
-        raise no("是保密的，默认值只能是空文字")
+        raise no(T("setting.bad.secret"))
     if isinstance(s.choices, str) or isinstance(s.careful, str):
-        raise no("的 choices 和 careful 要写成一组值，不是一串文字")
+        raise no(T("setting.bad.group"))
+    if odd := [x for x in s.labels if x not in s.choices]:
+        raise no(T("setting.bad.labels", odd=odd))
     if why := wrong(s, s.default):
-        raise no(f"的默认值不合自己的要求：{why}")
+        raise no(T("setting.bad.own", why=why))

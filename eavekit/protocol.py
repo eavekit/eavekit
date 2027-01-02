@@ -10,7 +10,7 @@ from .plugin import Plugin
 
 log = logging.getLogger("eavekit")
 T = i18n.of("eavekit")
-VERSION = "0.1.32"  # 框架自己的版本，和 pyproject.toml 一样，测试会核对
+VERSION = "0.1.33"  # 框架自己的版本，和 pyproject.toml 一样，测试会核对
 PROTOCOL = (0, 1)  # 0.x 还没稳定，小版本不同就当不兼容；1.0 起大版本变了才不兼容
 SLOTS = frozenset({"approvals.pending", "approvals.mine", "approvals.history", "project.tab", "monitor.queue", "monitor.checks", "menu.badge"})
 EVENTS = frozenset({"file.text", "file.replaced", "file.derived", "file.purged"})
@@ -31,7 +31,7 @@ def known(kind: str, names: frozenset[str], name: str, own: Collection[Plugin] =
         return
     owner = next((p for p in own if name.startswith(f"{p.name}.")), None)
     if owner is None or owner.emits and name not in owner.emits:
-        raise KitError(f"无法识别的{kind} {name}")
+        raise KitError(T("kit.unknown", kind=kind, name=name))
 
 
 def heard(plugins: Collection[Plugin]) -> None:
@@ -44,7 +44,7 @@ def heard(plugins: Collection[Plugin]) -> None:
             if owner is None and "." in name and name not in EVENTS | AFTER and not name.startswith(SITE) and head not in COMMON:
                 log.info("插件 %s 要听 %s，但插件 %s 没有装，这件事不会来", p.name, name, head)
             if owner and name not in EVENTS | AFTER and name not in owner.emits and (owner is not p or owner.emits):
-                raise KitError(f"插件 {p.name} 要听 {name}，但插件 {owner.name} 没有说会发它", p.name)
+                raise KitError(T("kit.event.unsaid", name=p.name, event=name, owner=owner.name), p.name)
 
 
 def check(p: Plugin, forced: bool = False) -> bool:
@@ -52,25 +52,25 @@ def check(p: Plugin, forced: bool = False) -> bool:
 
     forced 是站点说了要强制加载：只放过协议版本对不上，返回有没有真的放过。"""
     if not re.fullmatch(r"[a-z][a-z0-9_]{0,39}", p.name):
-        raise KitError(f"插件的名字只能用小写字母、数字和下划线，字母开头，最长 40 个字，现在是 {p.name}")
+        raise KitError(T("kit.name.form", name=p.name))
     if f"{p.name}." == SITE or p.name in COMMON:
-        raise KitError(f"插件不能叫 {p.name}，以它开头的名字是留给站点或公用的")
+        raise KitError(T("kit.name.reserved", name=p.name))
     if both := sorted(HOST_ONLY & set(p.provides)):
-        raise KitError(f"插件 {p.name} 不能提供 {'、'.join(both)}，这几样只能由站点提供")
+        raise KitError(T("kit.provides.host", name=p.name, what=both))
     if getattr(p, "requires", ()):
-        raise KitError(f"插件 {p.name} 还写着 requires，这种写法不收了，改成 depends，写完整的项目名：depends = (\"组织/仓库 >=0.1,<0.2\",)")
+        raise KitError(T("kit.requires.old", name=p.name))
     if not p.protocol:
-        raise KitError(f"插件 {p.name} 没写 protocol，加上 protocol = \"{PROTOCOL[0]}.{PROTOCOL[1]}\"")
+        raise KitError(T("kit.protocol.none", name=p.name, major=PROTOCOL[0], minor=PROTOCOL[1]))
     try:
         major, minor = map(int, p.protocol.split("."))
     except ValueError:
-        raise KitError(f"插件 {p.name} 的 protocol 要写成 0.1 这样，现在是 {p.protocol}") from None
+        raise KitError(T("kit.protocol.form", name=p.name, got=p.protocol)) from None
     waived = major != PROTOCOL[0] or minor > PROTOCOL[1] or major == 0 and minor != PROTOCOL[1]
     if waived and not forced:
-        raise KitError(f"插件 {p.name} 需要插件协议 {p.protocol}，框架当前为 {PROTOCOL[0]}.{PROTOCOL[1]}")
-    for kind, used, known in (("位置", p.slots, SLOTS), ("事件", p.on, EVENTS), ("提交后的事件", p.after, AFTER)):
+        raise KitError(T("kit.protocol.other", name=p.name, want=p.protocol, major=PROTOCOL[0], minor=PROTOCOL[1]))
+    for kind, used, known in ((T("kit.kind.slot"), p.slots, SLOTS), (T("kit.kind.event"), p.on, EVENTS), (T("kit.kind.after"), p.after, AFTER)):
         if wrong := [n for n in used if n not in known and not n.startswith(SITE) and (used is p.slots or "." not in n or n.split(".")[0] in COMMON)]:
-            raise KitError(f"插件 {p.name} 使用了无法识别的{kind} {'、'.join(wrong)}")
+            raise KitError(T("kit.unknown.used", name=p.name, kind=kind, names=wrong))
     if wrong := [n for n in p.emits if not n.startswith(f"{p.name}.")]:
-        raise KitError(f"插件 {p.name} 只能发自己名下的事件，{'、'.join(wrong)} 要以 {p.name}. 开头")
+        raise KitError(T("kit.event.others", name=p.name, names=wrong, own=p.name))
     return waived
