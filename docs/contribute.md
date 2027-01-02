@@ -52,6 +52,7 @@ EAVEKIT_TEST_DB=postgresql+psycopg://用户:密码@127.0.0.1/空库 pytest tests
 - 公开的名字都写进了[速查](api.md)，不多不少。
 - 每一种 `KitError` 都写进了[报错对照](troubleshooting.md)。
 - 协议的每一节只在一篇里，节号连着，每一段小标题后面都标着状态。加新的一段，状态别忘了写。
+- 有英文版的（`README.en.md`、`PROTOCOL.en.md`、`docs/en/`、`protocol/en/`），节数、表格行数和代码段数与中文一样，没有漏下的中文。中文为准，改了中文，同一次提交里把英文也改掉。
 
 一件事只写一处。规矩写在协议里，做法写在教程里，教程指向协议，不再抄一份。
 

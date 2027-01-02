@@ -1,5 +1,7 @@
 # 前端
 
+简体中文 | [English](en/web.md)
+
 [协议](../PROTOCOL.md)的第 10 节：网页这一半怎么接。成段的例子在[常用写法](../docs/cookbook.md)。
 
 ## 10. 前端

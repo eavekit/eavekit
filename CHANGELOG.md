@@ -13,7 +13,7 @@
 - 允许跳过坏插件时，`start` 和升级步骤中用 `T()` 写的 `KitError` 会显示原因。其他错误仍只显示类型。
 - `eavekit.i18n` 新增 `told`、`again`、`words`、`join`、`every`，用于保存和拼接有多种语言的文字。各插件自己写的同类代码可以照常使用，也能与它互相识别。
 - `eavekit.check` 会核对 `KitError` 中 `T()` 的键和参数。
-- 新增英文的 README 和入门文档，位于 `README.en.md` 和 `docs/en/`。中文为准。
+- 新增英文的 README、入门文档和协议，位于 `README.en.md`、`docs/en/`、`PROTOCOL.en.md` 和 `protocol/en/`。中文为准。
 - 未升级的数据库、依赖等提示中，并列的项目统一用顿号隔开。
 
 **升级**

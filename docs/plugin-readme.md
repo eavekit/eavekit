@@ -136,7 +136,12 @@ pytest && (cd web && node --test)
 
 ## 英文说明
 
-可以没有。有的话放在 `README.en.md`，和中文版一节对一节，名称下面互相链接：中文版写 `简体中文 | [English](README.en.md)`，英文版写 `[简体中文](README.md) | English`。
+可以没有。有的话放在 `README.en.md`，和中文版一节对一节，名称下面互相链接，中文版写第一行，英文版写第二行：
+
+```markdown
+简体中文 | [English](README.en.md)
+[简体中文](README.md) | English
+```
 
 - 以中文版为准，检查和安装包也只看中文版。改了中文版，同一次提交里把英文版也改掉。
 - 九个标题依次写成 What it does、Install and turn on、Dependencies、Settings、Permissions、API、Tables、Disable and remove、Upgrade notes，结尾是 Development 和 License。

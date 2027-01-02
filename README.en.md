@@ -6,7 +6,7 @@
 
 [![Version](https://img.shields.io/github/v/release/eavekit/eavekit?label=version)](https://github.com/eavekit/eavekit/releases/latest)
 [![Tests](https://img.shields.io/github/actions/workflow/status/eavekit/eavekit/check.yml?event=pull_request&label=tests)](https://github.com/eavekit/eavekit/actions/workflows/check.yml)
-[![Protocol](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2Feavekit%2Feavekit%2Fmain%2Feavekit%2Fprotocol.py&search=PROTOCOL%20%3D%20.%28%5B0-9%5D%2B%29%2C%20%28%5B0-9%5D%2B%29.&replace=$1.$2&label=protocol&color=blue)](PROTOCOL.md)
+[![Protocol](https://img.shields.io/badge/dynamic/regex?url=https%3A%2F%2Fraw.githubusercontent.com%2Feavekit%2Feavekit%2Fmain%2Feavekit%2Fprotocol.py&search=PROTOCOL%20%3D%20.%28%5B0-9%5D%2B%29%2C%20%28%5B0-9%5D%2B%29.&replace=$1.$2&label=protocol&color=blue)](PROTOCOL.en.md)
 [![Python](https://img.shields.io/python/required-version-toml?tomlFilePath=https%3A%2F%2Fraw.githubusercontent.com%2Feavekit%2Feavekit%2Fmain%2Fpyproject.toml&label=Python)](https://www.python.org/downloads/)
 [![License](https://img.shields.io/github/license/eavekit/eavekit?label=license)](LICENSE)
 
@@ -73,7 +73,7 @@ Pages marked “Chinese” haven't been translated yet.
 
 ## Protocol
 
-Sites and plugins follow the same [protocol](PROTOCOL.md) (Chinese), currently version 0.1. It has seven parts by topic, and every section is marked as settled, trial or draft.
+Sites and plugins follow the same [protocol](PROTOCOL.en.md), currently version 0.1. It has seven parts by topic, and every section is marked as settled, trial or draft.
 
 A plugin brings every file it needs, manages only its own tables, and says how to disable and remove it.
 

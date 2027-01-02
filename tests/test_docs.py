@@ -17,8 +17,8 @@ from eavekit import Host, Kit, Plugin, check, i18n, icon
 
 ROOT = Path(__file__).parent.parent
 sys.path.append(str(ROOT / "examples"))
-PAGES = [ROOT / "README.md", ROOT / "README.en.md", ROOT / "PROTOCOL.md", ROOT / "CHANGELOG.md",
-         *(p for where in ("protocol", "docs", "docs/en", "examples") for p in sorted((ROOT / where).glob("*.md")))]
+PAGES = [ROOT / "README.md", ROOT / "README.en.md", ROOT / "PROTOCOL.md", ROOT / "PROTOCOL.en.md", ROOT / "CHANGELOG.md",
+         *(p for where in ("protocol", "protocol/en", "docs", "docs/en", "examples") for p in sorted((ROOT / where).glob("*.md")))]
 FENCE = re.compile(r"^(`{3,})(\w*)\n(.*?)^\1$", re.M | re.S)
 PIECE = "<!-- 片段 -->\n"  # 写在前面，说明这一段单独跑不了
 
@@ -36,7 +36,7 @@ def prose(page: Path) -> str:
     return FENCE.sub("", page.read_text("utf-8"))
 
 
-@pytest.mark.parametrize("page", [p for p in PAGES if p.name not in ("PROTOCOL.md", "notes.md") and blocks(p)], ids=title)
+@pytest.mark.parametrize("page", [p for p in PAGES if p.name not in ("PROTOCOL.md", "PROTOCOL.en.md", "notes.md") and blocks(p)], ids=title)
 def test_examples_run(page, tmp_path):
     """同一页的按先后接成一个程序。头一行是「# 文件夹/文件.py」的，单独存成那个文件。"""
     main = []
@@ -87,7 +87,8 @@ def test_links_are_there(page):
     assert bad == []
 
 
-ENGLISH = [(ROOT / "README.en.md", ROOT / "README.md"), *((p, ROOT / "docs" / p.name) for p in sorted((ROOT / "docs/en").glob("*.md")))]
+ENGLISH = [*((ROOT / f"{n}.en.md", ROOT / f"{n}.md") for n in ("README", "PROTOCOL")),
+           *((p, ROOT / where / p.name) for where in ("docs", "protocol") for p in sorted((ROOT / where / "en").glob("*.md")))]
 
 
 @pytest.mark.parametrize("page,source", ENGLISH, ids=lambda p: title(p))
@@ -98,6 +99,7 @@ def test_english_keeps_up(page, source):
     shape = lambda p: (len(re.findall(r"^#+ ", prose(p), re.M)), len(re.findall(r"^\|", prose(p), re.M)), [m[2] for m in FENCE.finditer(p.read_text("utf-8"))])
     assert shape(page) == shape(source)
     left = re.sub(r"\]\([^)]*\)", "]", en).replace("[简体中文]", "").replace("(屋檐)", "").replace(PIECE, "")
+    left = left.replace('comment="不进备份"', "")  # 备份插件照这几个字认，不能翻译
     assert re.findall(r".*[一-鿿].*", left) == []
 
 

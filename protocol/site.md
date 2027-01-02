@@ -1,5 +1,7 @@
 # 站点
 
+简体中文 | [English](en/site.md)
+
 [协议](../PROTOCOL.md)的第 9 节：站点要给框架什么，能从框架拿到什么。跟着做一遍的教程是[站点怎么接](../docs/connect-a-site.md)。
 
 ## 9. 站点提供什么

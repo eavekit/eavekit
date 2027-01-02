@@ -1,5 +1,7 @@
 # 写一个插件
 
+简体中文 | [English](en/plugin.md)
+
 [协议](../PROTOCOL.md)的第 3 到 5 节：怎么声明，接口怎么开，表怎么升级。跟着做一遍的教程是[怎么写一个插件](../docs/write-a-plugin.md)。
 
 ## 3. 声明一个插件

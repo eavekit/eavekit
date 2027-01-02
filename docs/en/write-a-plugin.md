@@ -2,7 +2,7 @@
 
 [简体中文](../write-a-plugin.md) | English
 
-Let's build a “Tea Room” that records how many cups each person has had. The [protocol](../../PROTOCOL.md) (Chinese) has the actual rules. This page walks through the steps in order and points out what's easy to get wrong.
+Let's build a “Tea Room” that records how many cups each person has had. The [protocol](../../PROTOCOL.en.md) has the actual rules. This page walks through the steps in order and points out what's easy to get wrong.
 
 ## 1. Decide whether it should be a plugin
 
@@ -196,8 +196,8 @@ Besides a page of its own, a plugin can have a block in the sidebar, on the home
 
 1. Finish the [README](../plugin-readme.md) (Chinese), and draw an icon by following [the icon guide](../icons.md) (Chinese).
 2. Write enough [tests](test-a-plugin.md): who gets in, who doesn't, installing, upgrading, disabling and enabling again.
-3. If it has to be installed with other plugins, set `project`, `depends` and `suggests`. See [section 3 of the protocol](../../protocol/plugin.md#依赖别的插件试用) (Chinese).
-4. To make it installable from the admin panel, follow [section 14 of the protocol](../../protocol/package.md#想能在后台安装插件要这样写试用) (Chinese). `pyproject.toml` needs an entry point, which the template already has:
+3. If it has to be installed with other plugins, set `project`, `depends` and `suggests`. See [section 3 of the protocol](../../protocol/en/plugin.md#depending-on-other-plugins-trial).
+4. To make it installable from the admin panel, follow [section 14 of the protocol](../../protocol/en/package.md#writing-a-plugin-that-can-be-installed-from-the-admin-panel-trial). `pyproject.toml` needs an entry point, which the template already has:
 
    ```toml
    [project.entry-points."eavekit.plugins"]

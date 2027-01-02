@@ -194,7 +194,7 @@ with Session(engine) as db:
 - For passwords and keys, say only whether they're set, and never send the content back to the page. A site with plugins that have secret settings needs the `vault` capability. Seal them before storing, and open them when loading into memory.
 - Commit first, then change the copy in memory. Storing text is fine, because it's converted back to the declared type when read.
 
-A permissions page reads `kit.permissions` in the same way. If you have more people and need roles, pass `can` and `who_can` on to a plugin that provides the `access` capability, and write an `everyone` that lists the users. See [section 9 of the protocol](../../protocol/site.md#几个人用各有各的权限试用) (Chinese). To show how scheduled tasks are doing on a monitoring page, read `kit.task_states`.
+A permissions page reads `kit.permissions` in the same way. If you have more people and need roles, pass `can` and `who_can` on to a plugin that provides the `access` capability, and write an `everyone` that lists the users. See [section 9 of the protocol](../../protocol/en/site.md#several-users-with-different-permissions-trial). To show how scheduled tasks are doing on a monitoring page, read `kit.task_states`.
 
 ## 7. Open the doors
 
@@ -234,7 +234,7 @@ export const kit = createKit({
 })
 ```
 
-Full pages, sidebar items and small blocks on the home page all go in `blocks`. `kit.arrange` works out where each block goes. Those with `page` in `places` go to your site's router and sidebar. You write the pages yourself, in your own style. See [the cookbook](../cookbook.md#前端让一块能放在几个地方) (Chinese). For what `api` and `can` have to do, see [section 10 of the protocol](../../protocol/web.md#10-前端) (Chinese).
+Full pages, sidebar items and small blocks on the home page all go in `blocks`. `kit.arrange` works out where each block goes. Those with `page` in `places` go to your site's router and sidebar. You write the pages yourself, in your own style. See [the cookbook](../cookbook.md#前端让一块能放在几个地方) (Chinese). For what `api` and `can` have to do, see [section 10 of the protocol](../../protocol/en/web.md#10-front-end).
 
 Before embedding a plugin's icon in a page, get it with `eavekit.icon.of(plugin)`, which filters it against an allowlist.
 
