@@ -86,11 +86,11 @@ A site that needs only “installed” and “not installed” can leave out dis
 
 ## 14. Turning on, installing and updating from the admin panel
 
-This is provided by the plugin [`eavekit-plugin-manager`](https://github.com/eavekit/eavekit-plugin-manager), and a site has it only if it's installed. What's written here is version 0.9.5. For how to connect it, every route and every command, see its README. This page lists only what plugins and sites have to keep to. Turning on and off and installing are two separate things, and you can have only the first.
+This is provided by the plugin [`eavekit-plugin-manager`](https://github.com/eavekit/eavekit-plugin-manager), and a site has it only if it's installed. What's written here is version 0.9.7. For how to connect it, every route and every command, see its README. This page lists only what plugins and sites have to keep to. Turning on and off and installing are two separate things, and you can have only the first.
 
 ### Turning on and off (trial)
 
-The site uses its `LiveKit` instead of `Kit`. One click takes effect right away, without a restart. When a plugin is off, its routes answer 503, and its menu items, slots, scheduled tasks and capabilities are gone. Cleanup events are still handled. Data, permissions and settings are kept. A plugin that others need can't be turned off. Nor can those listed in `fixed`, such as login, Safeguards and the plugin that manages permissions.
+The site uses its `LiveKit` instead of `Kit`. One click takes effect right away, without a restart. When a plugin is off, its routes answer 503, and its menu items, slots, scheduled tasks and capabilities are gone. Cleanup events are still handled. Data, permissions and settings are kept. If other plugins need it, those that will be turned off with it are listed first, and all are turned off once you confirm. If one of them can't be turned off, neither can it. Those listed in `fixed` can't be turned off, such as login, Safeguards and the plugin that manages permissions.
 
 ### Installing is split in two (trial)
 
@@ -117,7 +117,8 @@ The two talk through a shared folder. The admin panel can only leave a note sayi
 - **Sticking to an author**: for plugins installed from a link or a source added in the admin panel, updates are accepted only from whoever signed the installed version.
 - If several sources have the same project, it doesn't guess. The site says which one to use.
 - Addresses entered in the admin panel connect only to external `https`, never to the internal network. The framework and Plugin Manager itself are updated only from the official source and those in the configuration file.
-- The introductions, tags, screenshots, release notes and needed capabilities in the plugin market all come from the signed index. The browser doesn't connect anywhere else.
+- The introductions, tags, interface languages, screenshots, release notes and needed capabilities in the plugin market all come from the signed index. The browser doesn't connect anywhere else.
+- **Interface languages**: worked out from `locales/` in the package when the index is made, and written in `languages`, such as `["zh-CN", "en"]`. Plugins don't fill this in. A language counts only if both the back end and the front end are fully translated. The market can filter by it, and entries without it don't match any language.
 
 ### What happens during an installation (trial)
 
