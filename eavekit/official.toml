@@ -9,9 +9,9 @@ fixed = true
 args = { key = "secret:safety_key" }
 
 [plugins.login]  # 登录：通行密钥、动态码，不用密码
-version = "0.3.1"
-sha256 = "58ec549c45c6cb8d60cec77d8d53f4334e7d601a41e785a5c0923a036532225a"
-web = "8afdf502ddc51d8a77e214f3a931d86d483ff43aca22a9a9243d1032851b8380"
+version = "0.3.2"
+sha256 = "615898b2f6ec2362274a3b1423c0cd8575c39309e9fd44dbaa7dc3b2c69926d9"
+web = "4900cd430c71180fde2a04287243795d6a9e3629c3e56741fe4b7e7de5638f2d"
 on = true
 fixed = true
 
@@ -22,9 +22,9 @@ web = "f65ef9ede717d87c0fe395e8fc851fa011fdc8b4f2d5ce2d38446e56129c54d5"
 on = true
 
 [plugins.manager]  # 插件管理：在后台开关、安装、更新插件
-version = "0.9.7"
-sha256 = "d624478e881f4d06f37c42b47f402ffbee73adeed511d251ef4a59476b99b0ed"
-web = "e3a998b763e561b4e5e884922cf866612036046e0454ace52af91426fad34925"
+version = "0.9.8"
+sha256 = "3106b230e704255594e2750ea8f3359b3b579cb08e8d8fa03111e165c3393934"
+web = "657f0e00786c90faa3aa52bbebb3cfb4a5901173e2d929c076588244eb6b96a4"
 on = true
 fixed = true
 
@@ -35,15 +35,15 @@ web = "cc9a8ee58723625e432b372aeda3e568056675beb7cffa5628c4a5306dc76454"
 on = false
 
 [plugins.mail]  # 邮件：往一个邮箱寄信，别的插件用它
-version = "0.2.10"
-sha256 = "3f8d89e631d311ca688844d7e5e2107bc25382c20da0fae02193aa5a406f203f"
-web = "7803af5e1c3c5261a7a85831c3e6f0c749e7e924fc9a2fde1d583c0f18539917"
+version = "0.2.11"
+sha256 = "6256c393470bac820f7357f5fe0cea44a275052b0871eed132d24dbee200c34c"
+web = "2597c372d4d34839980614d14c1c1b15f96d7c8e0f8717fd3f1da4c273e4547f"
 on = false
 
 [plugins.alerts]  # 告警：哪里不对，马上通知
-version = "0.2.8"
-sha256 = "f6ad80e7d26a497fe38e0c4a1e3c816d9686f26e720c2cc4ac35e580a4fc2407"
-web = "75982c85b4d0b5d3781d55afbb5bb29f00238c62b669b20654f5cd506a5b42c0"
+version = "0.2.9"
+sha256 = "2a71da76291d0be349f8ee4285e1c16de4de9e9cb3a0c099acab7555da9bc88c"
+web = "e3ae6f6d893fa4a134acc6b2e0e82fe802f6acee9865280afda5ff3ea1e2bfdd"
 on = false
 
 [plugins.comments]  # 评论：网站上的评论，先审后发
@@ -107,9 +107,9 @@ web = "ddb8da4b82c47f8b2400884efac9125b48026c7b9b0d62f743c8b69eaf338e12"
 on = false
 
 [plugins.downloads]  # 软件下载：安装包放在自己网站上，自动取新版
-version = "0.4.2"
-sha256 = "98dfe94845b1d3af11478729544ddf34621ad1f9e2e7d50de582b0c8a0f0e822"
-web = "27260a07c1b427a3202eab462a652c884066f4a0c031e1c194da6319cd979e06"
+version = "0.4.3"
+sha256 = "4a926f188671bbb4d2747b980255eca59a01f950177b4c49d3e4d57aa47151c0"
+web = "4bdf132ab26da238801159dd7277edc60b85f2c6d8a7e2cc26aaf0342760e460"
 on = false
 
 [plugins.collect]  # 收集：软件的用户自愿交内容，收什么由站长定
